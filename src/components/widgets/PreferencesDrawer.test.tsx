@@ -12,6 +12,22 @@ vi.mock("@/utils/backgroundDb", async (importOriginal) => ({
     getBackgroundBlob: async () => null,
 }));
 
+/** The search pane is code-split, so it mounts a tick after the popup opens. */
+async function waitForSearchInput(container: HTMLElement): Promise<HTMLInputElement> {
+    for (let i = 0; i < 100; i++) {
+        const input = container.querySelector<HTMLInputElement>('[aria-label="Search settings"]');
+        if (input)
+            return input;
+        await act(async () => {
+            await Promise.resolve();
+            // The first dynamic import of the pane resolves on a macrotask.
+            if (!vi.isFakeTimers())
+                await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+    }
+    throw new Error("search input did not mount");
+}
+
 describe("Preferences keyboard navigation", () => {
     let container: HTMLDivElement;
     let root: Root;
@@ -25,7 +41,11 @@ describe("Preferences keyboard navigation", () => {
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
-        await import("./PreferencesDrawer");
+        await Promise.all([
+            import("./PreferencesDrawer"),
+            import("@/components/settings/AppearancePane"),
+            import("@/components/settings/SearchPane"),
+        ]);
         await act(async () => root.render(<ThemeProvider><ControlHub /></ThemeProvider>));
     });
 
@@ -59,6 +79,14 @@ describe("Preferences keyboard navigation", () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    it("aliases legacy 'layout' deep links to the unified Appearance pane", async () => {
+        await act(async () => openSettingsDrawer("layout"));
+        const heading = container.querySelector("h2")!;
+        expect(heading.textContent).toBe("Appearance");
+        expect(container.textContent).toContain("Search Bar");
+        expect(container.textContent).toContain("Accent Palette");
+    });
+
     it("returns focus to the supplied opener on Escape from the overview", async () => {
         const opener = document.createElement("button");
         container.appendChild(opener);
@@ -76,7 +104,7 @@ describe("Preferences keyboard navigation", () => {
             .mockReturnValue([new DOMRect()] as unknown as DOMRectList);
         const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Customize start page"]')!;
         await act(async () => trigger.click());
-        const first = container.querySelector<HTMLButtonElement>('button[title="Close"]')!;
+        const first = container.querySelector<HTMLButtonElement>('button[aria-label="Search preferences"]')!;
         const last = container.querySelector<HTMLAnchorElement>('a[href*="trademarks"]')!;
 
         last.focus();
@@ -89,6 +117,63 @@ describe("Preferences keyboard navigation", () => {
         first.dispatchEvent(shiftTab);
         expect(shiftTab.defaultPrevented).toBe(true);
         expect(document.activeElement).toBe(last);
+    });
+
+    it("opens and closes the hover search popup from the header icon, traps Tab, and restores focus on Escape", async () => {
+        vi.spyOn(HTMLElement.prototype, "getClientRects")
+            .mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+        await act(async () => openSettingsDrawer());
+
+        const searchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Search preferences"]')!;
+        const searchPopup = container.querySelector<HTMLDivElement>('[role="dialog"][aria-label="Search preferences"]')!;
+        expect(searchBtn.getAttribute("aria-expanded")).toBe("false");
+        expect(searchPopup.hasAttribute("inert")).toBe(true);
+
+        await act(async () => searchBtn.click());
+        expect(searchBtn.getAttribute("aria-expanded")).toBe("true");
+        expect(searchPopup.hasAttribute("inert")).toBe(false);
+        const searchInput = await waitForSearchInput(container);
+        expect(searchInput.closest("[inert]")).toBeNull();
+
+        const lastPopupBtn = Array.from(searchPopup.querySelectorAll<HTMLButtonElement>("button")).at(-1)!;
+        lastPopupBtn.focus();
+        const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+        lastPopupBtn.dispatchEvent(tab);
+        expect(tab.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(searchInput);
+
+        await act(async () => searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+        await act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+        expect(searchBtn.getAttribute("aria-expanded")).toBe("false");
+        expect(searchPopup.hasAttribute("inert")).toBe(true);
+        expect(document.activeElement).toBe(searchBtn);
+    });
+
+    it("hides the accent picker in a smooth collapsible row and auto-expands it when jumped to from search", async () => {
+        await act(async () => openSettingsDrawer("background"));
+        const accentBlock = container.querySelector<HTMLDivElement>('[data-block="accent"]')!;
+        const accentToggle = accentBlock.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+        expect(accentToggle.getAttribute("aria-expanded")).toBe("false");
+        expect(accentBlock.querySelector('[aria-label="Violet"]')?.closest("[inert]")).not.toBeNull();
+
+        // Jump to Accent Palette from search while on the Wallpaper subpane
+        const searchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Search preferences"]')!;
+        await act(async () => searchBtn.click());
+        const input = await waitForSearchInput(container);
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        await act(async () => {
+            setValue.call(input, "Accent Palette");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+
+        expect(container.querySelector("h2")?.textContent).toBe("Preferences");
+        expect(accentToggle.getAttribute("aria-expanded")).toBe("true");
+        expect(accentBlock.querySelector('[aria-label="Violet"]')?.closest("[inert]")).toBeNull();
+
+        await act(async () => accentToggle.click());
+        expect(accentToggle.getAttribute("aria-expanded")).toBe("false");
+        expect(accentBlock.querySelector('[aria-label="Violet"]')?.closest("[inert]")).not.toBeNull();
     });
 
     function changeSystemMotion(matches: boolean) {
@@ -133,7 +218,9 @@ describe("Preferences keyboard navigation", () => {
         HTMLElement.prototype.scrollTo = scrollTo;
         try {
             await act(async () => openSettingsDrawer());
-            const input = container.querySelector<HTMLInputElement>('[aria-label="Search settings"]')!;
+            const searchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Search preferences"]')!;
+            await act(async () => searchBtn.click());
+            const input = await waitForSearchInput(container);
             const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
             await act(async () => {
                 setValue.call(input, "Open in New Tab");

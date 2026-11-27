@@ -40,8 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP="atrium-tabs-${GITHUB_REF_NAME#v}.zip"
+          ZIP="atrium-${GITHUB_REF_NAME#v}.zip"
           gh release create "$GITHUB_REF_NAME" \
-            --title "Atrium Tabs ${GITHUB_REF_NAME#v}" \
+            --title "Atrium ${GITHUB_REF_NAME#v}" \
             --generate-notes \
             "$ZIP"

@@ -92,4 +92,22 @@ describe("Quicklinks settings editor", () => {
         expect(button("Edit Docs")).toBeUndefined();
         expect(JSON.parse(settings.get("quicklinks"))).toEqual([initialShortcuts[0]]);
     });
+
+    it("updates shortcuts style via element preview cards", async () => {
+        const styleSection = container.querySelector('[data-anchor="quicklinks-style"]')!;
+        const styleButtons = Array.from(styleSection.querySelectorAll("button"));
+        const pillsBtn = styleButtons.find((btn) => btn.textContent?.includes("Fluid Pills"))!;
+        const dockBtn = styleButtons.find((btn) => btn.textContent?.includes("Glass Shelf"))!;
+        const gridBtn = styleButtons.find((btn) => btn.textContent?.includes("Quiet Grid"))!;
+
+        expect(pillsBtn.getAttribute("aria-pressed")).toBe("true");
+        await act(async () => dockBtn.click());
+        expect(dockBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(pillsBtn.getAttribute("aria-pressed")).toBe("false");
+        expect(settings.getValue("settings-quicklinks-style")).toBe("dock");
+
+        await act(async () => gridBtn.click());
+        expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(settings.getValue("settings-quicklinks-style")).toBe("grid");
+    });
 });

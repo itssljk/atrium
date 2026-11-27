@@ -2,13 +2,17 @@ import { hslToHex } from "./accent";
 import { settings } from "./settings";
 import { getBackgroundBlob } from "./backgroundDb";
 import { getCachedBingWallpaper } from "./bingWallpaper";
-import { CURATED_BACKGROUNDS } from "./backgrounds";
+import { ALL_CURATED_BACKGROUNDS } from "./backgrounds";
+import { sanitizeHttpUrl } from "./url";
+
 export interface ExtractedAccent {
     dark: string;
 }
+
 export const DEFAULT_AUTO_ACCENT: ExtractedAccent = {
     dark: "#7ca38e",
 };
+
 const CURATED_ACCENTS: Record<string, ExtractedAccent> = {
     tokyo: { dark: "#f97316" },
     newyork: { dark: "#fb923c" },
@@ -37,7 +41,48 @@ const CURATED_ACCENTS: Record<string, ExtractedAccent> = {
     benjaminvoros: { dark: "#818cf8" },
     fuji: { dark: "#f472b6" },
     oceanwaves: { dark: "#2dd4bf" },
+    "ascii-amber-archway": { dark: "#c78943" },
+    "ascii-ivory-colonnade": { dark: "#c2ae8e" },
+    "ascii-crimson-spire": { dark: "#d43a35" },
+    "ascii-gilded-dune": { dark: "#cc9f6b" },
+    "ascii-coral-horizon": { dark: "#c84155" },
+    "ascii-terracotta-pillar": { dark: "#b85551" },
+    "ascii-indigo-portico": { dark: "#6c77c6" },
+    "ascii-ochre-dawn": { dark: "#d46d35" },
+    "ascii-slate-facade": { dark: "#94a3b8" },
+    "ascii-rose-sanctuary": { dark: "#bd4c7b" },
+    "ascii-solar-bust": { dark: "#d79e42" },
+    "ascii-cobalt-beacon": { dark: "#437cc7" },
+    "ascii-apricot-crest": { dark: "#dc8f5b" },
+    "ascii-copper-portal": { dark: "#d46a35" },
+    "ascii-azure-temple": { dark: "#3678d3" },
+    "ascii-lavender-pillars": { dark: "#ac8ec2" },
+    "ascii-plum-alcove": { dark: "#a9608e" },
+    "ascii-vermilion-bluff": { dark: "#dd745f" },
+    "ascii-obsidian-obelisk": { dark: "#9d60a9" },
+    "ascii-silver-ridge": { dark: "#94a3b8" },
+    "ascii-nocturne-lantern": { dark: "#d08c39" },
+    "ascii-sapphire-moon": { dark: "#3a76cf" },
+    "ascii-midnight-arcade": { dark: "#4b7bbe" },
+    "ascii-twilight-moon": { dark: "#6a60a9" },
+    "ascii-dusk-sentinel": { dark: "#5966b1" },
+    "ascii-ruby-orb": { dark: "#c14d49" },
+    "ascii-eclipse-halo": { dark: "#bf944a" },
+    "ascii-ember-horizon": { dark: "#ce763b" },
+    "ascii-lunar-mist": { dark: "#6081a9" },
+    "ascii-silver-beacon": { dark: "#94a3b8" },
+    "ascii-steel-headland": { dark: "#6083a9" },
+    "ascii-ash-moon": { dark: "#94a3b8" },
+    "ascii-bronze-dusk": { dark: "#94a3b8" },
+    "ascii-sandstone-night": { dark: "#ba7c4f" },
+    "ascii-amber-shrine": { dark: "#b68d54" },
+    "ascii-mauve-nebula": { dark: "#a96064" },
+    "ascii-vesper-pillars": { dark: "#d46d35" },
+    "ascii-garnet-flame": { dark: "#ad5c7e" },
+    "ascii-teal-pagoda": { dark: "#439bc7" },
+    "ascii-violet-crescent": { dark: "#8960a9" },
 };
+
 function rgbToHsl(r: number, g: number, b: number): {
     h: number;
     s: number;
@@ -73,63 +118,103 @@ function rgbToHsl(r: number, g: number, b: number): {
         l: Math.round(l * 100),
     };
 }
+
+function setBoundedMap<V>(map: Map<string, V>, max: number, key: string, value: V): void {
+    if (!map.has(key) && map.size >= max) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined)
+            map.delete(oldest);
+    }
+    map.set(key, value);
+}
+
+const safeSourceInFlight = new Map<string, Promise<string | Blob>>();
+async function toAnalysisSafeSource(imageSource: string | Blob): Promise<string | Blob> {
+    if (typeof imageSource !== "string")
+        return imageSource;
+    if (!/^https?:\/\//i.test(imageSource))
+        return imageSource;
+    const existing = safeSourceInFlight.get(imageSource);
+    if (existing)
+        return existing;
+    const promise = (async (): Promise<string | Blob> => {
+        try {
+            const res = await fetch(imageSource, { mode: "cors" });
+            if (res.ok)
+                return await res.blob();
+        }
+        catch {
+        }
+        return imageSource;
+    })().finally(() => {
+        safeSourceInFlight.delete(imageSource);
+    });
+    safeSourceInFlight.set(imageSource, promise);
+    return promise;
+}
+
 const accentCacheByUrl = new Map<string, Promise<ExtractedAccent>>();
 const accentCacheByBlob = new WeakMap<Blob, Promise<ExtractedAccent>>();
 const ACCENT_CACHE_MAX = 24;
+
 export function extractAccentFromImage(imageSource: string | Blob): Promise<ExtractedAccent> {
     if (typeof imageSource === "string") {
         const cached = accentCacheByUrl.get(imageSource);
         if (cached)
             return cached;
-        const promise = extractAccentFromImageUncached(imageSource);
-        if (accentCacheByUrl.size >= ACCENT_CACHE_MAX)
-            accentCacheByUrl.clear();
-        accentCacheByUrl.set(imageSource, promise);
+        const promise = extractAccentFromImageUncached(imageSource, () => {
+            if (accentCacheByUrl.get(imageSource) === promise) {
+                accentCacheByUrl.delete(imageSource);
+            }
+        });
+        setBoundedMap(accentCacheByUrl, ACCENT_CACHE_MAX, imageSource, promise);
         promise.catch(() => accentCacheByUrl.delete(imageSource));
         return promise;
     }
     const cached = accentCacheByBlob.get(imageSource);
     if (cached)
         return cached;
-    const promise = extractAccentFromImageUncached(imageSource);
+    const promise = extractAccentFromImageUncached(imageSource, () => {
+        if (accentCacheByBlob.get(imageSource) === promise) {
+            accentCacheByBlob.delete(imageSource);
+        }
+    });
     accentCacheByBlob.set(imageSource, promise);
     return promise;
 }
-async function extractAccentFromImageUncached(imageSource: string | Blob): Promise<ExtractedAccent> {
+
+async function extractAccentFromImageUncached(imageSource: string | Blob, onTransientFailure?: () => void): Promise<ExtractedAccent> {
     if (typeof window === "undefined")
         return DEFAULT_AUTO_ACCENT;
     if (typeof imageSource === "string") {
-        for (const [id, accent] of Object.entries(CURATED_ACCENTS)) {
-            if (imageSource.includes(id)) {
-                return accent;
-            }
+        if (Object.prototype.hasOwnProperty.call(CURATED_ACCENTS, imageSource)) {
+            return CURATED_ACCENTS[imageSource];
         }
-        const match = CURATED_BACKGROUNDS.find((bg) => bg.url === imageSource || imageSource.includes(bg.id) || bg.url.split("?")[0] === imageSource.split("?")[0]);
+        const sourceBase = imageSource.split("?")[0];
+        const match = ALL_CURATED_BACKGROUNDS.find((bg) => bg.url === imageSource || bg.url.split("?")[0] === sourceBase);
         if (match && CURATED_ACCENTS[match.id]) {
             return CURATED_ACCENTS[match.id];
         }
     }
+    const safeSource = await toAnalysisSafeSource(imageSource);
     return new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = "anonymous";
         let objectUrlToRevoke: string | null = null;
         let timer: ReturnType<typeof setTimeout> | null = null;
-        if (imageSource instanceof Blob) {
-            objectUrlToRevoke = URL.createObjectURL(imageSource);
-            img.src = objectUrlToRevoke;
-        }
-        else {
-            img.src = imageSource;
-        }
         const cleanup = () => {
             if (timer)
                 clearTimeout(timer);
+            img.onload = null;
+            img.onerror = null;
             if (objectUrlToRevoke) {
                 URL.revokeObjectURL(objectUrlToRevoke);
+                objectUrlToRevoke = null;
             }
         };
         timer = setTimeout(() => {
             cleanup();
+            onTransientFailure?.();
             resolve(DEFAULT_AUTO_ACCENT);
         }, 3000);
         img.onload = () => {
@@ -221,24 +306,19 @@ async function extractAccentFromImageUncached(imageSource: string | Blob): Promi
         };
         img.onerror = () => {
             cleanup();
+            onTransientFailure?.();
             resolve(DEFAULT_AUTO_ACCENT);
         };
+        if (safeSource instanceof Blob) {
+            objectUrlToRevoke = URL.createObjectURL(safeSource);
+            img.src = objectUrlToRevoke;
+        }
+        else {
+            img.src = safeSource;
+        }
     });
 }
-async function toAnalysisSafeSource(imageSource: string | Blob): Promise<string | Blob> {
-    if (typeof imageSource !== "string")
-        return imageSource;
-    if (!/^https?:\/\//i.test(imageSource))
-        return imageSource;
-    try {
-        const res = await fetch(imageSource, { mode: "cors" });
-        if (res.ok)
-            return await res.blob();
-    }
-    catch {
-    }
-    return imageSource;
-}
+
 export async function getActiveBackgroundAccent(): Promise<ExtractedAccent> {
     if (typeof window === "undefined")
         return DEFAULT_AUTO_ACCENT;
@@ -271,13 +351,14 @@ export async function getActiveBackgroundAccent(): Promise<ExtractedAccent> {
         return DEFAULT_AUTO_ACCENT;
     }
     if (bgType === "url") {
-        const url = settings.get("bg-url-link", "");
+        const url = sanitizeHttpUrl(settings.get("bg-url-link", ""), false);
         if (!url)
             return DEFAULT_AUTO_ACCENT;
         return extractAccentFromImage(url);
     }
     return DEFAULT_AUTO_ACCENT;
 }
+
 export type RGB = readonly [number, number, number];
 
 export interface ImageBrightnessAnalysis {
@@ -286,34 +367,44 @@ export interface ImageBrightnessAnalysis {
     isBright: boolean;
     topColor?: RGB;
 }
+
 export const DEFAULT_BRIGHTNESS: ImageBrightnessAnalysis = {
     overallLuminance: 0.2,
     upperLuminance: 0.2,
     isBright: false,
 };
+
 const brightnessCacheByUrl = new Map<string, Promise<ImageBrightnessAnalysis>>();
 const brightnessCacheByBlob = new WeakMap<Blob, Promise<ImageBrightnessAnalysis>>();
 const BRIGHTNESS_CACHE_MAX = 12;
+
 export function analyzeImageBrightness(imageSource: string | Blob): Promise<ImageBrightnessAnalysis> {
     if (typeof imageSource === "string") {
         const cached = brightnessCacheByUrl.get(imageSource);
         if (cached)
             return cached;
-        const promise = analyzeImageBrightnessUncached(imageSource);
-        if (brightnessCacheByUrl.size >= BRIGHTNESS_CACHE_MAX)
-            brightnessCacheByUrl.clear();
-        brightnessCacheByUrl.set(imageSource, promise);
+        const promise = analyzeImageBrightnessUncached(imageSource, () => {
+            if (brightnessCacheByUrl.get(imageSource) === promise) {
+                brightnessCacheByUrl.delete(imageSource);
+            }
+        });
+        setBoundedMap(brightnessCacheByUrl, BRIGHTNESS_CACHE_MAX, imageSource, promise);
         promise.catch(() => brightnessCacheByUrl.delete(imageSource));
         return promise;
     }
     const cached = brightnessCacheByBlob.get(imageSource);
     if (cached)
         return cached;
-    const promise = analyzeImageBrightnessUncached(imageSource);
+    const promise = analyzeImageBrightnessUncached(imageSource, () => {
+        if (brightnessCacheByBlob.get(imageSource) === promise) {
+            brightnessCacheByBlob.delete(imageSource);
+        }
+    });
     brightnessCacheByBlob.set(imageSource, promise);
     return promise;
 }
-async function analyzeImageBrightnessUncached(imageSource: string | Blob): Promise<ImageBrightnessAnalysis> {
+
+async function analyzeImageBrightnessUncached(imageSource: string | Blob, onTransientFailure?: () => void): Promise<ImageBrightnessAnalysis> {
     if (typeof window === "undefined")
         return DEFAULT_BRIGHTNESS;
     const safeSource = await toAnalysisSafeSource(imageSource);
@@ -322,22 +413,19 @@ async function analyzeImageBrightnessUncached(imageSource: string | Blob): Promi
         img.crossOrigin = "anonymous";
         let objectUrlToRevoke: string | null = null;
         let timer: ReturnType<typeof setTimeout> | null = null;
-        if (safeSource instanceof Blob) {
-            objectUrlToRevoke = URL.createObjectURL(safeSource);
-            img.src = objectUrlToRevoke;
-        }
-        else {
-            img.src = safeSource;
-        }
         const cleanup = () => {
             if (timer)
                 clearTimeout(timer);
+            img.onload = null;
+            img.onerror = null;
             if (objectUrlToRevoke) {
                 URL.revokeObjectURL(objectUrlToRevoke);
+                objectUrlToRevoke = null;
             }
         };
         timer = setTimeout(() => {
             cleanup();
+            onTransientFailure?.();
             resolve(DEFAULT_BRIGHTNESS);
         }, 3000);
         img.onload = () => {
@@ -409,10 +497,19 @@ async function analyzeImageBrightnessUncached(imageSource: string | Blob): Promi
         };
         img.onerror = () => {
             cleanup();
+            onTransientFailure?.();
             resolve(DEFAULT_BRIGHTNESS);
         };
+        if (safeSource instanceof Blob) {
+            objectUrlToRevoke = URL.createObjectURL(safeSource);
+            img.src = objectUrlToRevoke;
+        }
+        else {
+            img.src = safeSource;
+        }
     });
 }
+
 export async function getActiveBackgroundBrightness(): Promise<ImageBrightnessAnalysis> {
     if (typeof window === "undefined")
         return DEFAULT_BRIGHTNESS;
@@ -444,7 +541,7 @@ export async function getActiveBackgroundBrightness(): Promise<ImageBrightnessAn
         return DEFAULT_BRIGHTNESS;
     }
     if (bgType === "url") {
-        const url = settings.get("bg-url-link", "");
+        const url = sanitizeHttpUrl(settings.get("bg-url-link", ""), false);
         if (!url)
             return DEFAULT_BRIGHTNESS;
         return analyzeImageBrightness(url);

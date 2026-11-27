@@ -69,6 +69,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/bing-api/, ""),
       },
+      "/google-suggest": {
+        target: "https://suggestqueries.google.com",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/google-suggest/, ""),
+        configure: stripBrowserHeaders,
+      },
       "/ddg-ac": {
         target: "https://duckduckgo.com",
         changeOrigin: true,

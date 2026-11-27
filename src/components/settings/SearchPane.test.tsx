@@ -72,4 +72,56 @@ describe("search provider selection", () => {
         expect(settings.get("search-engine-id")).toBe("google");
         expect(document.activeElement).toBe(google);
     });
+
+    it("validates custom engine input inline and closes modal on Escape with focus restoration", async () => {
+        const addBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Add Engine"))!;
+        addBtn.focus();
+        await act(async () => addBtn.click());
+
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        expect(dialog).not.toBeNull();
+        const inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        await act(async () => {
+            setValue.call(inputs[0], "Bad Engine");
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+            setValue.call(inputs[1], "javascript:alert(1)");
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const saveBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Engine")!;
+        await act(async () => saveBtn.click());
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("valid http:// or https://");
+
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        });
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(document.activeElement).toBe(addBtn);
+    });
+
+    it("integrates custom engines into the unified provider radio group for selection and editing", async () => {
+        const addBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Add Engine"))!;
+        await act(async () => addBtn.click());
+
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        const inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        await act(async () => {
+            setValue.call(inputs[0], "Kagi");
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+            setValue.call(inputs[1], "https://kagi.com/search?q=%s");
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const saveBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Engine")!;
+        await act(async () => saveBtn.click());
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+        const kagiRadio = radio("Kagi");
+        expect(kagiRadio).not.toBeNull();
+        await act(async () => kagiRadio.click());
+        expect(kagiRadio.checked).toBe(true);
+        expect(container.querySelector('input[inputmode="search"]')?.getAttribute("placeholder")).toBe("Search Kagi...");
+        expect(group.querySelector('button[aria-label="Edit Kagi"]')).not.toBeNull();
+        expect(group.querySelector('button[aria-label="Delete Kagi"]')).toBeNull();
+    });
 });

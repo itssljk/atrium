@@ -26,6 +26,8 @@ describe("searchEngines configuration", () => {
         const payload = ["weather", ["weather radar", "weather channel"]];
         for (const engine of suggestEngines) {
             expect(engine.parseSuggestions?.(payload)).toEqual(["weather radar", "weather channel"]);
+            expect(engine.parseSuggestions?.(["weather", ["valid", 123, null]])).toEqual(["valid"]);
+            expect(engine.parseSuggestions?.(["weather", "not-an-array"])).toEqual([]);
             expect(engine.parseSuggestions?.(null)).toEqual([]);
         }
     });
@@ -38,11 +40,12 @@ describe("searchEngines configuration", () => {
         expect(isSuggestEngine(byId.startpage)).toBe(false);
         expect(supportsRemoteSuggestions(byId.startpage)).toBe(false);
     });
-    it("resolveSuggestUrl and suggestionTransport pick per-build routes", () => {
+    it("resolveSuggestUrl and suggestionTransport use fetch and per-build routes", () => {
         const [google, ddg, brave] = ENGINES.filter(isSuggestEngine);
-        expect(suggestionTransport(google)).toBe("jsonp");
+        expect(suggestionTransport(google)).toBe("fetch");
         expect(suggestionTransport(ddg)).toBe("fetch");
         expect(suggestionTransport(brave)).toBe("fetch");
+        expect(resolveSuggestUrl(google)).toBe("/google-suggest/complete/search?client=chrome&q=");
         expect(resolveSuggestUrl(ddg)).toBe("/ddg-ac/ac/?type=list&q=");
         expect(resolveSuggestUrl(brave)).toBe("/brave-suggest/api/suggest?rich=false&q=");
     });
@@ -58,6 +61,22 @@ describe("searchEngines configuration", () => {
         const fallback = getEngines();
         expect(fallback.length).toBe(1);
         expect(fallback[0].id).toBe("google");
+    });
+    it("filters unsafe custom engine and bang URLs while preserving valid http(s) templates", () => {
+        settings.set("custom-engines", JSON.stringify([
+            { id: "xss", name: "Bad", url: "javascript:alert(1)//%s", domain: "evil.test" },
+            { id: "kagi", name: "Kagi", url: "https://kagi.com/search?q=%s", domain: "kagi.com" },
+        ]));
+        const engines = getEngines();
+        expect(engines.some((e) => e.id === "xss")).toBe(false);
+        expect(engines.some((e) => e.id === "kagi")).toBe(true);
+
+        const google = ENGINES[0];
+        const unsafeBang = parseSearchQuery("!bad test", google, [], [
+            { id: "bad-bang", bang: "!bad", name: "Bad", url: "javascript:alert(1)", domain: "evil.test" },
+        ]);
+        expect(unsafeBang.isBang).toBe(false);
+        expect(unsafeBang.url).toBe("https://www.google.com/search?q=!bad%20test");
     });
     it("parseSearchQuery routes standard queries and bangs correctly", () => {
         const google = ENGINES[0];
@@ -190,5 +209,13 @@ describe("searchEngines configuration", () => {
         expect(customRes.isBang).toBe(true);
         expect(customRes.engineName).toBe("Custom Invidious");
         expect(customRes.url).toBe("https://yewtu.be/search?q=lofi");
+    });
+    it("does not fall back to built-in engine IDs when a built-in bang is explicitly deleted", () => {
+        const google = ENGINES[0];
+        const deletedBangs = ["!google", "!g"];
+        expect(detectBang("!google test", ENGINES, [], deletedBangs)).toBeNull();
+        const res = parseSearchQuery("!google test", google, ENGINES, [], deletedBangs);
+        expect(res.isBang).toBe(false);
+        expect(res.url).toBe("https://www.google.com/search?q=!google%20test");
     });
 });

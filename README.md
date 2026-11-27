@@ -1,4 +1,4 @@
-# Atrium Tabs
+# Atrium
 
 A minimalist, dark-themed start page and new tab replacement for your browser, with ambient lighting, customizable accents, and optional settings sync in supported extension builds.
 
@@ -10,7 +10,7 @@ A minimalist, dark-themed start page and new tab replacement for your browser, w
 - **Quick search** with support for multiple search engines (Google, DuckDuckGo, Brave, Ecosia, Startpage, and custom engines).
 - **Preferences drawer** for accent colors, ambient glow, performance mode, layout geometry, and quick settings search.
 - **Optional settings sync** across devices for selected preferences via browser sync storage (Firefox Sync in Firefox extension builds).
-- **Quick-action mail button** with one-click access to Gmail, Outlook, ProtonMail, iCloud, Yahoo, or custom webmail in multiple styles (pill, icon, or glass).
+- **Quick-action mail button** with one-click access to Gmail, Outlook, ProtonMail, iCloud, Yahoo, Fastmail, or custom webmail in multiple styles (pill, icon, or glass).
 - **Pre-rendered startup skeleton** to show the page structure before the app finishes loading.
 - **Locally stored settings and self-hosted fonts** (`Outfit` and `Geist Mono`); no project analytics or tracking code. Optional features make requests to third-party services—see the [Privacy Policy source](./src/pages/PrivacyPage.tsx) and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
 - **Optimized custom backgrounds** with automatic client-side downscaling and WebP compression for instantaneous loading, plus Bing Daily Wallpaper, curated photography, uploads, pasted URLs, or web gallery. Includes opacity, blur, and dimming controls.
@@ -78,18 +78,29 @@ npm run typecheck # TypeScript typecheck
 npm run build     # Production build
 ```
 
+## Contributors
+
+Thank you to everyone who helps build and improve Atrium:
+
+- **LJK** ([@itssljk](https://github.com/itssljk)) — Creator & Maintainer
+- **Uroš** ([@itssuross](https://github.com/itssuross)) — Core Contributor
+
+See [CONTRIBUTORS.md](./CONTRIBUTORS.md) and [GitHub Contributors](https://github.com/itssljk/atrium/graphs/contributors) for the full list.
+
 ## Community Standards
 
 - **Contributing**: Bug reports, feature ideas, and PRs are all welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for the workflow and code guidelines.
 - **Code of Conduct**: Be kind and constructive. Everyone participating in this project (issues, PRs, Discord) agrees to our [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 - **Security**: Found a vulnerability? Please don't open a public issue — report it privately via [SECURITY.md](./SECURITY.md).
 
-## License & Trademarks
+## Legal, License & Trademarks
 
-The app code is licensed under the [MIT License](./LICENSE). Bundled fonts and third-party components have separate license terms; see [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
+- **Code License**: The app code is licensed under the [MIT License](./LICENSE).
+- **Third-Party Notices**: Bundled fonts, npm dependencies, and external service attributions are listed in [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
+- **In-App Legal Pages**: [Privacy Policy](./src/pages/PrivacyPage.tsx) (`privacy.html`), [Terms of Service](./src/pages/TermsPage.tsx) (`tos.html`), and [Trademarks & Branding](./src/pages/TrademarksPage.tsx) (`trademarks.html`), each available in both Full Policy and Plain English views.
 
 > [!IMPORTANT]
 > **Trademarks**: The MIT license covers the code. The project's name
-> ("Atrium Tabs", "Atrium"), logo, and other brand marks are **not** licensed
+> ("Atrium"), logo, icons, and other brand marks are **not** licensed
 > under MIT. See [TRADEMARKS.md](./TRADEMARKS.md) for what you may and may
 > not do with the branding.

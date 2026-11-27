@@ -6,8 +6,8 @@ Security fixes are applied to the latest released version on the `main` branch.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+| 1.2.x   | :white_check_mark: |
+| < 1.2   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -18,7 +18,7 @@ Instead, report them privately via
 [GitHub Security Advisories](https://github.com/itssljk/atrium/security/advisories/new)
 on this repository. If you cannot use GitHub Security Advisories, you may
 contact the maintainer through the
-[Atrium Tabs Discord](https://discord.gg/Kfn4V2nF3N) **only to arrange a
+[Atrium Discord](https://discord.gg/Kfn4V2nF3N) **only to arrange a
 private channel**; do not post vulnerability details in a public Discord space.
 
 Please include as much of the following as you can:
@@ -36,7 +36,7 @@ Please include as much of the following as you can:
 
 ## Scope
 
-Atrium Tabs is a client-side application; optional features make direct requests to third-party services. Of particular interest:
+Atrium is a client-side application; optional features make direct requests to third-party services. Of particular interest:
 
 - Content Security Policy bypasses or injection via user-supplied settings
   (custom backgrounds, quicklink URLs, custom search engines, `!bangs`)
@@ -49,5 +49,6 @@ Atrium Tabs is a client-side application; optional features make direct requests
 
 - Vulnerabilities in third-party services themselves (Open-Meteo, BigDataCloud,
   Nominatim/OpenStreetMap, ZenQuotes, Picsum, Unsplash, Bing, Bing Biturl,
-  Google, DuckDuckGo, Brave): please report those to the respective providers.
+  Google, DuckDuckGo, Brave, Ecosia, Startpage): please report those to the
+  respective providers.
 - Theoretical issues with no plausible exploit path in the shipping build.

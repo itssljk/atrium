@@ -1,13 +1,18 @@
 import { useState, useCallback, useEffect } from "react";
 import { ENGINES, type SearchEngine } from "@/config/searchEngines";
 import { settings } from "./settings";
+import { SETTINGS_SCHEMA } from "./settingsSchema";
 import { CUSTOM_ENGINE_MAX, CUSTOM_BANGS_MAX, type CustomEngine, type CustomBang } from "@/settings/types";
+import { sanitizeHexColor, sanitizeHttpUrl } from "./url";
+
 export type SearchBarShape = "pill" | "rounded" | "sharp";
 export type SearchBarStyle = "glass" | "solid";
 export type SearchBarColor = "default" | "accent" | "sage" | "violet" | "amber" | "rose" | "cyan" | "custom";
+
 function generateUniqueId(prefix: string): string {
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
 function toSearchEngine(custom: CustomEngine): SearchEngine {
     return {
         ...custom,
@@ -16,6 +21,7 @@ function toSearchEngine(custom: CustomEngine): SearchEngine {
         privacyDetail: custom.privacyDetail || "Custom search provider",
     };
 }
+
 export function useSearchManager() {
     const [searchEngineId, setSearchEngineIdState] = useState(() => {
         if (typeof window === "undefined")
@@ -35,54 +41,32 @@ export function useSearchManager() {
     const [searchBarShape, setSearchBarShapeState] = useState<SearchBarShape>(() => {
         if (typeof window === "undefined")
             return "pill";
-        const saved = settings.get("search-bar-shape");
-        if (saved === "rounded" || saved === "sharp")
-            return saved;
-        return "pill";
+        return settings.getValue("search-bar-shape");
     });
     const [searchBarStyle, setSearchBarStyleState] = useState<SearchBarStyle>(() => {
         if (typeof window === "undefined")
             return "glass";
-        const saved = settings.get("search-bar-style");
-        if (saved === "solid")
-            return "solid";
-        return "glass";
+        return settings.getValue("search-bar-style");
     });
     const [searchBarColor, setSearchBarColorState] = useState<SearchBarColor>(() => {
         if (typeof window === "undefined")
             return "default";
-        const saved = settings.get("search-bar-color");
-        const valid: SearchBarColor[] = ["default", "accent", "sage", "violet", "amber", "rose", "cyan", "custom"];
-        if (saved && valid.includes(saved as SearchBarColor))
-            return saved as SearchBarColor;
-        return "default";
+        return settings.getValue("search-bar-color");
     });
     const [searchBarCustomColor, setSearchBarCustomColorState] = useState<string>(() => {
         if (typeof window === "undefined")
             return "#7ca38e";
-        return settings.get("search-bar-custom-color", "#7ca38e");
+        return settings.getValue("search-bar-custom-color");
     });
     const [customEngines, setCustomEngines] = useState<CustomEngine[]>(() => {
         if (typeof window === "undefined")
             return [];
-        try {
-            const saved = settings.get("custom-engines");
-            if (saved)
-                return JSON.parse(saved);
-        }
-        catch { }
-        return [];
+        return settings.getValue("custom-engines");
     });
     const [customBangs, setCustomBangs] = useState<CustomBang[]>(() => {
         if (typeof window === "undefined")
             return [];
-        try {
-            const saved = settings.get("custom-bangs");
-            if (saved)
-                return JSON.parse(saved);
-        }
-        catch { }
-        return [];
+        return settings.getValue("custom-bangs");
     });
     const [deletedEngineIds, setDeletedEngineIds] = useState<string[]>(() => {
         if (typeof window === "undefined")
@@ -90,10 +74,10 @@ export function useSearchManager() {
         try {
             const saved = settings.get("deleted-engines");
             if (saved)
-                return JSON.parse(saved);
+                return SETTINGS_SCHEMA["deleted-engines"].parse(saved);
             const oldDisabled = settings.get("disabled-engines");
             if (oldDisabled) {
-                const parsed = JSON.parse(oldDisabled);
+                const parsed = SETTINGS_SCHEMA["deleted-engines"].parse(oldDisabled);
                 settings.set("deleted-engines", JSON.stringify(parsed));
                 settings.remove("disabled-engines");
                 return parsed;
@@ -105,44 +89,22 @@ export function useSearchManager() {
     const [deletedBangs, setDeletedBangs] = useState<string[]>(() => {
         if (typeof window === "undefined")
             return [];
-        try {
-            const saved = settings.get("deleted-bangs");
-            if (saved)
-                return JSON.parse(saved);
-        }
-        catch { }
-        return [];
+        return settings.getValue("deleted-bangs");
     });
+
     useEffect(() => {
         const handleUpdate = () => {
             setSearchEngineIdState(settings.get("search-engine-id", "google"));
             setOpenInNewTabState(settings.get("settings-search-new-tab") === "true");
             setAutoFocusState(settings.get("settings-search-autofocus") !== "false");
-            const savedShape = settings.get("search-bar-shape");
-            setSearchBarShapeState(savedShape === "rounded" || savedShape === "sharp" ? savedShape : "pill");
-            const savedStyle = settings.get("search-bar-style");
-            setSearchBarStyleState(savedStyle === "solid" ? "solid" : "glass");
-            const savedColor = settings.get("search-bar-color");
-            const valid: SearchBarColor[] = ["default", "accent", "sage", "violet", "amber", "rose", "cyan", "custom"];
-            setSearchBarColorState(savedColor && valid.includes(savedColor as SearchBarColor) ? (savedColor as SearchBarColor) : "default");
-            setSearchBarCustomColorState(settings.get("search-bar-custom-color", "#7ca38e"));
-            try {
-                const savedCustom = settings.get("custom-engines");
-                if (savedCustom)
-                    setCustomEngines(JSON.parse(savedCustom));
-                const savedBangs = settings.get("custom-bangs");
-                if (savedBangs)
-                    setCustomBangs(JSON.parse(savedBangs));
-                const savedDeleted = settings.get("deleted-engines");
-                if (savedDeleted)
-                    setDeletedEngineIds(JSON.parse(savedDeleted));
-                const savedDeletedBangs = settings.get("deleted-bangs");
-                if (savedDeletedBangs)
-                    setDeletedBangs(JSON.parse(savedDeletedBangs));
-                else
-                    setDeletedBangs([]);
-            }
-            catch { }
+            setSearchBarShapeState(settings.getValue("search-bar-shape"));
+            setSearchBarStyleState(settings.getValue("search-bar-style"));
+            setSearchBarColorState(settings.getValue("search-bar-color"));
+            setSearchBarCustomColorState(settings.getValue("search-bar-custom-color"));
+            setCustomEngines(settings.getValue("custom-engines"));
+            setCustomBangs(settings.getValue("custom-bangs"));
+            setDeletedEngineIds(settings.getValue("deleted-engines"));
+            setDeletedBangs(settings.getValue("deleted-bangs"));
         };
         const unsubscribe = settings.subscribe((key) => {
             if (key === "search-engine-id" ||
@@ -161,6 +123,7 @@ export function useSearchManager() {
         });
         return unsubscribe;
     }, []);
+
     const setSearchBarShape = useCallback((shape: SearchBarShape) => {
         setSearchBarShapeState(shape);
         settings.set("search-bar-shape", shape);
@@ -174,8 +137,9 @@ export function useSearchManager() {
         settings.set("search-bar-color", color);
     }, []);
     const setSearchBarCustomColor = useCallback((hex: string) => {
-        setSearchBarCustomColorState(hex);
-        settings.set("search-bar-custom-color", hex);
+        const safe = sanitizeHexColor(hex, "#7ca38e");
+        setSearchBarCustomColorState(safe);
+        settings.set("search-bar-custom-color", safe);
     }, []);
     const setSearchEngineId = useCallback((id: string) => {
         setSearchEngineIdState(id);
@@ -208,7 +172,7 @@ export function useSearchManager() {
             saveCustomEnginesList(updatedCustom);
         }
         else {
-            const updatedDeleted = [...deletedEngineIds, id];
+            const updatedDeleted = Array.from(new Set([...deletedEngineIds, id]));
             setDeletedEngineIds(updatedDeleted);
             settings.set("deleted-engines", JSON.stringify(updatedDeleted));
         }
@@ -217,13 +181,17 @@ export function useSearchManager() {
         setDeletedEngineIds([]);
         settings.remove("deleted-engines");
     }, []);
-    const saveCustomEngine = useCallback((name: string, url: string, editingId?: string | null): boolean => {
-        if (!name.trim() || !url.trim())
-            return false;
-        let formattedUrl = url.trim();
-        if (!/^https?:\/\//i.test(formattedUrl)) {
-            formattedUrl = "https://" + formattedUrl;
-        }
+    const saveCustomEngine = useCallback((name: string, url: string, editingId?: string | null): {
+        success: boolean;
+        error?: string;
+    } => {
+        if (!name.trim())
+            return { success: false, error: "Engine name cannot be empty." };
+        if (!url.trim())
+            return { success: false, error: "Search URL cannot be empty." };
+        const formattedUrl = sanitizeHttpUrl(url, true);
+        if (!formattedUrl)
+            return { success: false, error: "Please enter a valid http:// or https:// search URL." };
         let domain = "";
         try {
             domain = new URL(formattedUrl).hostname;
@@ -239,7 +207,7 @@ export function useSearchManager() {
         }
         else {
             if (customEngines.length >= CUSTOM_ENGINE_MAX)
-                return false;
+                return { success: false, error: `Maximum of ${CUSTOM_ENGINE_MAX} custom engines reached.` };
             const newEngine: CustomEngine = {
                 id: generateUniqueId("custom"),
                 name: name.trim(),
@@ -249,12 +217,12 @@ export function useSearchManager() {
             updated = [...customEngines, newEngine];
         }
         saveCustomEnginesList(updated);
-        return true;
+        return { success: true };
     }, [customEngines, saveCustomEnginesList]);
     const moveCustomEngine = useCallback((index: number, direction: "up" | "down") => {
         const updated = [...customEngines];
         const targetIdx = direction === "up" ? index - 1 : index + 1;
-        if (targetIdx < 0 || targetIdx >= updated.length)
+        if (index < 0 || index >= updated.length || targetIdx < 0 || targetIdx >= updated.length)
             return;
         const temp = updated[index];
         updated[index] = updated[targetIdx];
@@ -274,15 +242,18 @@ export function useSearchManager() {
         if (normalizedBang.length <= 1) {
             return { success: false, error: "Shortcut trigger cannot be empty." };
         }
+        if (/\s/.test(normalizedBang)) {
+            return { success: false, error: "Shortcut trigger cannot contain spaces." };
+        }
         if (!name.trim()) {
             return { success: false, error: "Name cannot be empty." };
         }
         if (!url.trim()) {
             return { success: false, error: "Search URL cannot be empty." };
         }
-        let formattedUrl = url.trim();
-        if (!/^https?:\/\//i.test(formattedUrl)) {
-            formattedUrl = "https://" + formattedUrl;
+        const formattedUrl = sanitizeHttpUrl(url, true);
+        if (!formattedUrl) {
+            return { success: false, error: "Please enter a valid http:// or https:// search URL." };
         }
         let domain = "";
         try {
@@ -334,6 +305,7 @@ export function useSearchManager() {
         settings.remove("deleted-bangs");
     }, []);
     const availableEngines: SearchEngine[] = [...ENGINES, ...customEngines.map(toSearchEngine)].filter((e) => !deletedEngineIds.includes(e.id));
+
     return {
         searchEngineId,
         setSearchEngineId,

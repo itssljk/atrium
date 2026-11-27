@@ -1,11 +1,33 @@
 "use client";
-import { Palette, Eye, Cpu, Sparkles, Pipette, Image as ImageIcon, Globe, LayoutGrid, LayoutTemplate, CloudSun, MessageSquare, ChevronRight, } from "lucide-react";
+import {
+    Palette,
+    Image as ImageIcon,
+    Globe,
+    LayoutGrid,
+    SlidersHorizontal,
+    Archive,
+    ChevronDown,
+} from "lucide-react";
 import Link from "@/components/core/Link";
-import { ACCENT_PRESETS, hexToHsl } from "@/utils/accent";
+import { ACCENT_PRESETS } from "@/utils/accent";
+import { findCuratedWallpaperByUrl, isAsciiWallpaperUrl } from "@/utils/backgrounds";
 import { siteConfig } from "@/config/site";
-import CustomPickerPanel from "@/components/shared/CustomPickerPanel";
+import {
+    AccentSwatches,
+    SettingsNavRow,
+    SettingsRow,
+    SettingsSection,
+    SettingsSwitch,
+} from "./primitives";
 import type { SettingsPane } from "@/utils/useSettingsDrawer";
-import type { AppearanceManager, BackgroundManager, SearchManager, QuicklinksManager, GeneralManager } from "./types";
+import type {
+    AppearanceManager,
+    BackgroundManager,
+    SearchManager,
+    QuicklinksManager,
+    GeneralManager,
+} from "./types";
+
 interface MainOverviewProps {
     appearance: AppearanceManager;
     background: BackgroundManager;
@@ -13,229 +35,238 @@ interface MainOverviewProps {
     quicklinksManager: QuicklinksManager;
     general: GeneralManager;
     onNavigate: (pane: SettingsPane) => void;
+    onPrefetchPane?: (pane: SettingsPane) => void;
+    isAccentExpanded: boolean;
+    setIsAccentExpanded: (next: boolean) => void;
     showCustomPicker: boolean;
     setShowCustomPicker: (next: boolean) => void;
 }
-export default function MainOverview({ appearance, background, search, quicklinksManager, general, onNavigate, showCustomPicker, setShowCustomPicker, }: MainOverviewProps) {
-    return (<div className="flex flex-col gap-5">
 
-      <div data-block="accent" className="flex flex-col gap-2.5 p-3.5 rounded-2xl bg-[var(--foreground)]/3 border border-[var(--glass-border)]/40">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--foreground)]/90 flex items-center gap-2">
-            <Palette className="w-4 h-4 text-[var(--accent)]"/> Accent Palette
-          </span>
-          <span className="text-[10px] uppercase font-bold text-[var(--accent)] tracking-wider">
-            {appearance.accentColor === "auto" ? "Auto" : appearance.accentColor}
-          </span>
-        </div>
-        <div className="flex items-center gap-2.5 flex-wrap pt-1">
+const BG_SUMMARY: Record<string, string> = {
+    default: "Obsidian gradient",
+    bing: "Bing Daily",
+    curated: "Presets, ASCII art & web gallery",
+    upload: "Uploaded image",
+    url: "Image URL",
+};
 
-          <button onClick={() => appearance.setAccent("auto")} title="Auto (adapts to background)" className={`w-7.5 h-7.5 rounded-full cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] relative flex items-center justify-center border hover:scale-120 active:scale-85
-              ${appearance.accentColor === "auto"
-            ? "border-[var(--foreground)] scale-110 shadow-md ring-2 ring-[var(--accent)]/30"
-            : "border-[var(--foreground)]/10"}`} style={{
-            backgroundColor: appearance.autoColor,
-        }}>
-            {appearance.accentColor === "auto" ? (<div className="w-2 h-2 rounded-full bg-[var(--background)] animate-liquid-pop"/>) : (<Sparkles className="w-3.5 h-3.5 text-[var(--background)] opacity-90"/>)}
-          </button>
+export default function MainOverview({
+    appearance,
+    background,
+    search,
+    quicklinksManager,
+    general,
+    onNavigate,
+    onPrefetchPane,
+    isAccentExpanded,
+    setIsAccentExpanded,
+    showCustomPicker,
+    setShowCustomPicker,
+}: MainOverviewProps) {
+    const activeAccentName =
+        appearance.accentColor === "auto"
+            ? "Auto"
+            : appearance.accentColor === "custom"
+                ? appearance.customColor.toUpperCase()
+                : (ACCENT_PRESETS.find((p) => p.id === appearance.accentColor)?.name ?? appearance.accentColor);
 
-          {ACCENT_PRESETS.map((preset) => (<button key={preset.id} onClick={() => appearance.setAccent(preset.id)} title={preset.name} className={`w-7.5 h-7.5 rounded-full cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] relative flex items-center justify-center border hover:scale-120 active:scale-85
-                ${appearance.accentColor === preset.id
-                ? "border-[var(--foreground)] scale-110 shadow-md ring-2 ring-[var(--accent)]/30"
-                : "border-[var(--foreground)]/10"}`} style={{ backgroundColor: preset.color }}>
-              {appearance.accentColor === preset.id && (<div className="w-2 h-2 rounded-full bg-[var(--background)] animate-liquid-pop"/>)}
-            </button>))}
+    const activeEngineName =
+        search.availableEngines.find((e) => e.id === search.searchEngineId)?.name ?? search.searchEngineId;
 
-          <button onClick={() => {
-            if (appearance.accentColor === "custom") {
-                setShowCustomPicker(!showCustomPicker);
-            }
-            else {
-                appearance.setAccent("custom");
-                setShowCustomPicker(true);
-            }
-        }} title={appearance.accentColor === "custom"
-            ? "Custom Color (click to toggle picker)"
-            : "Custom Color"} className={`w-7.5 h-7.5 rounded-full cursor-pointer relative flex items-center justify-center border transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:scale-120 active:scale-85
-              ${appearance.accentColor === "custom"
-            ? "border-[var(--foreground)] scale-110 shadow-md ring-2 ring-[var(--accent)]/30"
-            : "border-[var(--foreground)]/10"}`} style={{
-            backgroundColor: appearance.customColor,
-        }}>
-            {appearance.accentColor === "custom" ? (<div className={`w-2 h-2 rounded-full animate-liquid-pop ${hexToHsl(appearance.customColor).l < 45
-                ? "bg-white"
-                : "bg-[var(--background)]"}`}/>) : (<Pipette className={`w-3.5 h-3.5 opacity-90 ${hexToHsl(appearance.customColor).l < 45
-                ? "text-white"
-                : "text-[var(--background)]"}`}/>)}
-          </button>
-        </div>
-
-        {appearance.accentColor === "custom" && showCustomPicker && (<div className="mt-2 pt-2 border-t border-[var(--divider)]">
-            <CustomPickerPanel initialHsl={appearance.customHsl} initialColor={appearance.customColor} onColorChange={appearance.saveCustomColor}/>
-          </div>)}
-      </div>
-
-      <div className="flex flex-col gap-1 rounded-2xl bg-[var(--foreground)]/3 border border-[var(--glass-border)]/40 p-1.5 overflow-hidden">
-
-        <button type="button" onClick={() => onNavigate("background")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <ImageIcon className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">Wallpaper & Background</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                {background.bgType === "default" && "Atrium Cosmic Gradient"}
-                {background.bgType === "bing" && "Bing Daily Wallpaper"}
-                {background.bgType === "curated" && "Curated & Web Gallery"}
-                {background.bgType === "upload" && "Custom Uploaded Wallpaper"}
-                {background.bgType === "url" && "Pasted Image Address"}
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
-
-        <div className="h-[1px] bg-[var(--divider)] mx-3"/>
-
-        <button type="button" onClick={() => onNavigate("search")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <Globe className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">Search Engine & Bangs</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                Active: {search.searchEngineId} &middot; {search.customEngines.length} custom
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
-
-        <div className="h-[1px] bg-[var(--divider)] mx-3"/>
-
-        <button type="button" onClick={() => onNavigate("quicklinks")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <LayoutGrid className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">Shortcuts Bar</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                {quicklinksManager.showQuicklinks
-            ? `${quicklinksManager.quicklinks.length} active · ${quicklinksManager.quicklinksStyle === "dock"
+    const shortcutsSummary = quicklinksManager.showQuicklinks
+        ? `${quicklinksManager.quicklinks.length} active · ${
+            quicklinksManager.quicklinksStyle === "dock"
                 ? "Glass Shelf"
                 : quicklinksManager.quicklinksStyle === "grid"
                     ? "Quiet Grid"
-                    : "Fluid Pills"}`
-            : "Disabled"}
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
+                    : "Fluid Pills"
+        }`
+        : "Hidden";
 
-        <div className="h-[1px] bg-[var(--divider)] mx-3"/>
+    const appearanceSummary = `${search.searchBarStyle === "solid" ? "Solid" : "Glassy"} · ${search.searchBarShape} search`;
 
-        <button type="button" onClick={() => onNavigate("layout")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <LayoutTemplate className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">Interface & Layout</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                Search bar ({search.searchBarStyle === "solid" ? "Solid" : "Glassy"}{search.searchBarColor !== "default" ? ` · ${search.searchBarColor}` : ""}, {search.searchBarShape}) & layout
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
+    const activeWallpaperMeta = background.bgType === "curated"
+        ? findCuratedWallpaperByUrl(background.bgCuratedUrl)
+        : undefined;
+    const backgroundSummary = background.bgType === "curated" && activeWallpaperMeta
+        ? `${isAsciiWallpaperUrl(activeWallpaperMeta.url) ? "ASCII Art" : "Gallery"} · ${activeWallpaperMeta.name}`
+        : (BG_SUMMARY[background.bgType] ?? background.bgType);
 
-        <div className="h-[1px] bg-[var(--divider)] mx-3"/>
+    const generalSummary = general.showGreeting
+        ? general.greetingMode === "greeting"
+            ? "Greeting, weather & mail"
+            : general.greetingMode === "quote"
+                ? "Daily quote, weather & mail"
+                : "Greeting, quote, weather & mail"
+        : "Weather, mail & sync";
 
-        <button type="button" onClick={() => onNavigate("general")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <CloudSun className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">General & Personalization</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                {general.showGreeting
-            ? general.greetingMode === "greeting"
-                ? "Greeting headline, weather & mail"
-                : general.greetingMode === "quote"
-                    ? "Daily quote, weather & mail"
-                    : "Greeting card, weather & mail"
-            : "Weather & mail (greeting off)"}
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
+    const previewGlobalAccent = (hex: string) => {
+        document.documentElement.style.setProperty("--custom-accent", hex);
+        document.documentElement.setAttribute("data-accent", "custom");
+    };
 
-        <div className="h-[1px] bg-[var(--divider)] mx-3"/>
-
-        <button type="button" onClick={() => onNavigate("support")} className="group/navrow text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] flex items-center justify-between p-3 rounded-xl hover:bg-[var(--foreground)]/6 active:scale-[0.98] cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]">
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-[var(--foreground)]/5 border border-[var(--glass-border)]/40 flex items-center justify-center text-[var(--accent)] shrink-0 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:scale-110">
-              <MessageSquare className="w-4 h-4"/>
-            </span>
-            <span className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-[var(--foreground)] group-hover/navrow:text-[var(--accent)] transition-colors duration-200">Support & About</span>
-              <span className="text-[10px] text-[var(--foreground)]/45 truncate">
-                v{siteConfig.version} &middot; Discord, feedback, terms
-              </span>
-            </span>
-          </span>
-          <ChevronRight className="w-4 h-4 text-[var(--foreground)]/35 shrink-0 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/navrow:translate-x-1 group-hover/navrow:text-[var(--accent)]"/>
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-1 rounded-2xl bg-[var(--foreground)]/3 border border-[var(--glass-border)]/40 p-3.5">
-
-        <div data-block="glow" className="flex items-center justify-between py-1.5 border-b border-[var(--divider)]">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-semibold text-[var(--foreground)]/90 flex items-center gap-2">
-              <Eye className="w-3.5 h-3.5 text-[var(--accent)]"/> Ambient Glow
-            </span>
-            <span className="text-[10px] text-[var(--foreground)]/45">
-              Soft breathing halo behind search coordinates
-            </span>
+    return (
+      <div className="flex flex-col gap-6">
+        {/* Categories — flush hairline rows */}
+        <SettingsSection label="Categories">
+          <div onPointerEnter={() => onPrefetchPane?.("appearance")}>
+            <SettingsNavRow
+              icon={<Palette className="w-4 h-4" strokeWidth={1.75} />}
+              title="Appearance"
+              summary={appearanceSummary}
+              onClick={() => onNavigate("appearance")}
+            />
           </div>
-          <button role="switch" aria-checked={appearance.glowEnabled} aria-label="Ambient Glow" onClick={() => appearance.setGlow(!appearance.glowEnabled)} className={`relative w-11 h-6 rounded-full p-0.5 transition-colors duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] cursor-pointer active:scale-95 ${appearance.glowEnabled ? "bg-[var(--accent)]" : "bg-[var(--foreground)]/20"}`}>
-            <div className={`w-5 h-5 rounded-full bg-[var(--background)] shadow-md liquid-switch-thumb ${appearance.glowEnabled ? "translate-x-5" : "translate-x-0"}`}/>
-          </button>
-        </div>
-
-        <div data-block="lowmotion" className="flex items-center justify-between py-1.5 pt-2">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-semibold text-[var(--foreground)]/90 flex items-center gap-2">
-              <Cpu className="w-3.5 h-3.5 text-[var(--accent)]"/> Low Motion Mode
-            </span>
-            <span className="text-[10px] text-[var(--foreground)]/45">
-              Kills intensive animations, blur transitions & loops
-            </span>
+          <div onPointerEnter={() => onPrefetchPane?.("background")}>
+            <SettingsNavRow
+              icon={<ImageIcon className="w-4 h-4" strokeWidth={1.75} />}
+              title="Wallpaper & Background"
+              summary={backgroundSummary}
+              onClick={() => onNavigate("background")}
+            />
           </div>
-          <button role="switch" aria-checked={appearance.performanceMode} aria-label="Low Motion Mode" onClick={() => appearance.setPerf(!appearance.performanceMode)} className={`relative w-11 h-6 rounded-full p-0.5 transition-colors duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] cursor-pointer active:scale-95 ${appearance.performanceMode ? "bg-[var(--accent)]" : "bg-[var(--foreground)]/20"}`}>
-            <div className={`w-5 h-5 rounded-full bg-[var(--background)] shadow-md liquid-switch-thumb ${appearance.performanceMode ? "translate-x-5" : "translate-x-0"}`}/>
-          </button>
-        </div>
-      </div>
+          <div onPointerEnter={() => onPrefetchPane?.("search")}>
+            <SettingsNavRow
+              icon={<Globe className="w-4 h-4" strokeWidth={1.75} />}
+              title="Search"
+              summary={`${activeEngineName}${search.customEngines.length > 0 ? ` · ${search.customEngines.length} custom` : ""}`}
+              onClick={() => onNavigate("search")}
+            />
+          </div>
+          <div onPointerEnter={() => onPrefetchPane?.("quicklinks")}>
+            <SettingsNavRow
+              icon={<LayoutGrid className="w-4 h-4" strokeWidth={1.75} />}
+              title="Shortcuts"
+              summary={shortcutsSummary}
+              onClick={() => onNavigate("quicklinks")}
+            />
+          </div>
+          <div onPointerEnter={() => onPrefetchPane?.("general")}>
+            <SettingsNavRow
+              icon={<SlidersHorizontal className="w-4 h-4" strokeWidth={1.75} />}
+              title="General & Widgets"
+              summary={generalSummary}
+              onClick={() => onNavigate("general")}
+            />
+          </div>
+          <div onPointerEnter={() => onPrefetchPane?.("support")}>
+            <SettingsNavRow
+              icon={<Archive className="w-4 h-4" strokeWidth={1.75} />}
+              title="Data & About"
+              summary={`v${siteConfig.version} · Setup guide, backup & reset`}
+              onClick={() => onNavigate("support")}
+            />
+          </div>
+        </SettingsSection>
 
-      <div className="flex flex-col items-center gap-1.5 pt-6 border-t border-[var(--divider)] mt-6 select-none">
-        <span className="text-[10px] tracking-widest text-[var(--foreground)]/45 uppercase font-medium">
-          &copy; {new Date().getFullYear()} {siteConfig.name} v{siteConfig.version}
-        </span>
-        <div className="flex items-center gap-3 text-[10px] tracking-wider text-[var(--foreground)]/40 font-normal">
-          <Link href="/tos" className="hover:text-[var(--accent)] transition-colors cursor-pointer">Terms</Link>
-          <span>&middot;</span>
-          <Link href="/privacy" className="hover:text-[var(--accent)] transition-colors cursor-pointer">Privacy</Link>
-          <span>&middot;</span>
-          <Link href="/trademarks" className="hover:text-[var(--accent)] transition-colors cursor-pointer">Trademarks</Link>
-        </div>
+        {/* Quick Controls — Accent disclosure, Ambient Glow & Low Motion */}
+        <SettingsSection label="Quick Controls">
+          <div data-block="accent" className="flex flex-col">
+            <button
+              type="button"
+              aria-expanded={isAccentExpanded}
+              onClick={() => setIsAccentExpanded(!isAccentExpanded)}
+              className="group/accent w-[calc(100%+1rem)] -mx-2 px-2 flex items-center justify-between gap-4 py-3.5 min-h-[52px] text-left rounded-lg hover:bg-[var(--sheet-hover)] active:opacity-80 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-[13px] font-medium text-[var(--foreground)]/95 leading-snug">
+                  Accent
+                </span>
+                <span className="text-xs text-[var(--foreground)]/50 leading-snug">
+                  Highlight hue &amp; glow
+                </span>
+              </div>
+              <div className="shrink-0 flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="w-2.5 h-2.5 rounded-full ring-1 ring-[var(--foreground)]/20 transition-transform duration-200 group-hover/accent:scale-110"
+                  style={{ backgroundColor: "var(--accent)" }}
+                />
+                <span className="text-[11px] font-mono text-[var(--accent)]">
+                  {activeAccentName}
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 text-[var(--foreground)]/40 group-hover/accent:text-[var(--foreground)]/75 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isAccentExpanded ? "rotate-180" : ""
+                  }`}
+                />
+              </div>
+            </button>
+
+            <div
+              inert={!isAccentExpanded}
+              aria-hidden={!isAccentExpanded}
+              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                isAccentExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div
+                  className={`pt-0.5 pb-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isAccentExpanded ? "translate-y-0" : "-translate-y-1.5"
+                  }`}
+                >
+                  <AccentSwatches
+                    selectedId={appearance.accentColor}
+                    onSelect={(id) => appearance.setAccent(id)}
+                    customColor={appearance.customColor}
+                    onCustomPreview={previewGlobalAccent}
+                    onCustomColorChange={appearance.saveCustomColor}
+                    showPicker={showCustomPicker}
+                    setShowPicker={setShowCustomPicker}
+                    autoColor={appearance.autoColor}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <SettingsRow
+            block="glow"
+            title="Ambient Glow"
+            description="Soft breathing halo behind search"
+            control={
+              <SettingsSwitch
+                checked={appearance.glowEnabled}
+                onChange={appearance.setGlow}
+                ariaLabel="Ambient Glow"
+              />
+            }
+          />
+          <SettingsRow
+            block="lowmotion"
+            title="Low Motion Mode"
+            description="Disables animations, blur & ambient loops"
+            control={
+              <SettingsSwitch
+                checked={appearance.performanceMode}
+                onChange={appearance.setPerf}
+                ariaLabel="Low Motion Mode"
+              />
+            }
+          />
+        </SettingsSection>
+
+        {/* Flush minimal footer */}
+        <footer className="flex flex-col items-center gap-1.5 pt-2 pb-1 select-none">
+          <span className="text-[11px] font-mono tracking-wider text-[var(--foreground)]/40 uppercase">
+            &copy; {new Date().getFullYear()} {siteConfig.name} v{siteConfig.version}
+          </span>
+          <div className="flex items-center gap-3 text-[11px] text-[var(--foreground)]/40">
+            <Link href="/tos" className="hover:text-[var(--accent)] transition-colors cursor-pointer py-1">
+              Terms
+            </Link>
+            <span aria-hidden="true">&middot;</span>
+            <Link href="/privacy" className="hover:text-[var(--accent)] transition-colors cursor-pointer py-1">
+              Privacy
+            </Link>
+            <span aria-hidden="true">&middot;</span>
+            <Link href="/trademarks" className="hover:text-[var(--accent)] transition-colors cursor-pointer py-1">
+              Trademarks
+            </Link>
+          </div>
+        </footer>
       </div>
-    </div>);
+    );
 }

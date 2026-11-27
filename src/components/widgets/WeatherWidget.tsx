@@ -2,7 +2,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { settings } from "@/utils/settings";
 import { getManualLocation, reverseGeocode } from "@/utils/weather";
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, Sun, Moon, Droplets, Wind, } from "lucide-react";
+import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, Sun, Moon, Droplets, Wind, X } from "lucide-react";
+
 interface WeatherCurrent {
     temperature: number;
     apparentTemperature: number;
@@ -30,9 +31,8 @@ interface WeatherData {
     hourly: WeatherHourly;
     daily: WeatherDaily;
 }
-const WMO_CODES: Record<number, {
-    description: string;
-}> = {
+
+const WMO_CODES: Record<number, { description: string }> = {
     0: { description: "Clear" },
     1: { description: "Mostly Clear" },
     2: { description: "Partly Cloudy" },
@@ -62,7 +62,8 @@ const WMO_CODES: Record<number, {
     96: { description: "Hail Thunderstorm" },
     99: { description: "Heavy Hail Storm" },
 };
-function WeatherIcon({ code, isDay = 1, className, strokeWidth = 1.5, }: {
+
+function WeatherIcon({ code, isDay = 1, className, strokeWidth = 1.5 }: {
     code: number;
     isDay?: number | boolean;
     className?: string;
@@ -92,25 +93,31 @@ function WeatherIcon({ code, isDay = 1, className, strokeWidth = 1.5, }: {
         return <CloudLightning {...props}/>;
     return <Cloud {...props}/>;
 }
+
 function getDescription(code: number): string {
     return WMO_CODES[code]?.description ?? "Unknown";
 }
+
 function formatHour(iso: string): string {
     const date = new Date(iso);
     const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
     return new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(date);
 }
+
 function formatDay(iso: string): string {
-    const date = new Date(iso);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
     const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
     return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date);
 }
+
 interface CachedWeatherData {
     weather: WeatherData;
     timestamp: number;
 }
+
 const WEATHER_CACHE_KEY = "weather-cached-data";
 const WEATHER_CACHE_TTL = 20 * 60 * 1000;
+
 function getCachedWeather(): WeatherData | null {
     if (typeof window === "undefined")
         return null;
@@ -139,6 +146,7 @@ function getCachedWeather(): WeatherData | null {
         return null;
     }
 }
+
 function isWeatherCacheStale(): boolean {
     if (typeof window === "undefined")
         return true;
@@ -153,12 +161,14 @@ function isWeatherCacheStale(): boolean {
         return true;
     }
 }
+
 function setCachedWeather(weather: WeatherData): void {
     settings.set(WEATHER_CACHE_KEY, JSON.stringify({
         weather,
         timestamp: Date.now(),
     }));
 }
+
 export default function WeatherWidget() {
     const [loaded, setLoaded] = useState(false);
     const [enabled, setEnabled] = useState(() => {
@@ -185,19 +195,26 @@ export default function WeatherWidget() {
         precip: number;
         isDay: number;
     }[]>([]);
+
     const weatherRef = useRef<WeatherData | null>(weather);
     const isMountedRef = useRef<boolean>(true);
     const refreshGeneration = useRef(0);
+    const fetchControllerRef = useRef<AbortController | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const openedByClickRef = useRef(false);
+
     useEffect(() => {
         weatherRef.current = weather;
     }, [weather]);
+
     useEffect(() => {
         isMountedRef.current = true;
         return () => {
             isMountedRef.current = false;
+            fetchControllerRef.current?.abort();
         };
     }, []);
+
     const loadWeather = useCallback(async () => {
         const generation = refreshGeneration.current;
         const canRefresh = () => isMountedRef.current &&
@@ -206,13 +223,19 @@ export default function WeatherWidget() {
         if (!canRefresh())
             return;
 
+        fetchControllerRef.current?.abort();
+        const controller = new AbortController();
+        fetchControllerRef.current = controller;
+
         try {
             const mode = settings.get("weather-mode") || "auto";
             const manualLoc = getManualLocation();
             let latitude: number | null = null;
             let longitude: number | null = null;
             let locName: string = "";
-            if (mode === "manual" && manualLoc) {
+            if (mode === "manual") {
+                if (!manualLoc)
+                    return;
                 latitude = manualLoc.lat;
                 longitude = manualLoc.lon;
                 locName = manualLoc.name;
@@ -226,7 +249,7 @@ export default function WeatherWidget() {
                             maximumAge: 600000,
                         });
                     });
-                    if (!canRefresh())
+                    if (!canRefresh() || controller.signal.aborted)
                         return;
                     latitude = position.coords.latitude;
                     longitude = position.coords.longitude;
@@ -248,7 +271,7 @@ export default function WeatherWidget() {
                 longitude = manualLoc.lon;
                 locName = manualLoc.name;
             }
-            if (!canRefresh() || latitude === null || longitude === null)
+            if (!canRefresh() || controller.signal.aborted || latitude === null || longitude === null)
                 return;
             const params = new URLSearchParams({
                 latitude: latitude.toString(),
@@ -260,10 +283,15 @@ export default function WeatherWidget() {
                 timezone: "auto",
             });
             const [weatherRes, resolvedName] = await Promise.all([
-                fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`).then((r) => r.json()),
-                locName ? Promise.resolve(locName) : reverseGeocode(latitude, longitude),
+                fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal: controller.signal })
+                    .then((r) => {
+                        if ("ok" in r && !r.ok)
+                            throw new Error(`Weather request failed (${r.status})`);
+                        return r.json();
+                    }),
+                locName ? Promise.resolve(locName) : reverseGeocode(latitude, longitude, controller.signal),
             ]);
-            if (canRefresh() && weatherRes?.current) {
+            if (canRefresh() && !controller.signal.aborted && weatherRes?.current) {
                 const nextWeather: WeatherData = {
                     current: {
                         temperature: Math.round(weatherRes.current.temperature_2m),
@@ -293,24 +321,38 @@ export default function WeatherWidget() {
             }
         }
         catch (error) {
+            if (controller.signal.aborted || ((error instanceof DOMException || error instanceof Error) && error.name === "AbortError"))
+                return;
             if (canRefresh() && error && typeof error === "object" && "code" in error && error.code === 1) {
                 settings.set("weather-location-granted", "false");
             }
         }
     }, []);
+
     useEffect(() => {
         let active = true;
         let permissionStatus: PermissionStatus | null = null;
         const savedEnabled = settings.get("settings-weather") !== "false";
+        const canAutoRefresh = () => {
+            if (settings.get("settings-weather") === "false")
+                return false;
+            const mode = settings.get("weather-mode") || "auto";
+            const manualLoc = getManualLocation();
+            if (mode === "manual")
+                return Boolean(manualLoc);
+            if (permissionStatus)
+                return permissionStatus.state === "granted" || Boolean(manualLoc);
+            return settings.get("weather-location-granted") === "true" || Boolean(manualLoc);
+        };
         const handlePermissionChange = () => {
             if (permissionStatus && active && settings.get("settings-weather") !== "false") {
                 if (permissionStatus.state === "granted") {
-                    loadWeather();
+                    void loadWeather();
                 }
                 else if (permissionStatus.state === "denied") {
                     const manualLoc = getManualLocation();
                     if (manualLoc) {
-                        loadWeather();
+                        void loadWeather();
                     }
                     else {
                         setWeather(null);
@@ -326,8 +368,8 @@ export default function WeatherWidget() {
             }
             const mode = settings.get("weather-mode") || "auto";
             const manualLoc = getManualLocation();
-            if (mode === "manual" && manualLoc) {
-                if (active && (!weatherRef.current || isWeatherCacheStale())) {
+            if (mode === "manual") {
+                if (manualLoc && active && (!weatherRef.current || isWeatherCacheStale())) {
                     await loadWeather();
                 }
                 if (active)
@@ -366,32 +408,37 @@ export default function WeatherWidget() {
             if (active)
                 setLoaded(true);
         };
-        initWeather();
+        void initWeather();
         const handleVisibilityChange = () => {
-            if (document.visibilityState === "visible" && active) {
+            if (document.visibilityState === "visible" && active && canAutoRefresh()) {
                 if (!weatherRef.current || isWeatherCacheStale()) {
-                    loadWeather();
+                    void loadWeather();
                 }
             }
         };
         document.addEventListener("visibilitychange", handleVisibilityChange);
         window.addEventListener("focus", handleVisibilityChange);
         const intervalTimer = setInterval(() => {
-            if (!active)
-                return;
-            if (document.visibilityState !== "visible")
+            if (!active || document.visibilityState !== "visible" || !canAutoRefresh())
                 return;
             if (!weatherRef.current || isWeatherCacheStale()) {
-                loadWeather();
+                void loadWeather();
             }
         }, 10 * 60 * 1000);
-        const handleUpdate = () => {
+        const handleUpdate = (locationChanged: boolean) => {
             const newEnabled = settings.get("settings-weather") !== "false";
             setEnabled(newEnabled);
-            if (newEnabled)
-                loadWeather();
-            else
+            if (locationChanged) {
+                settings.remove(WEATHER_CACHE_KEY);
+                setWeather(null);
+            }
+            if (newEnabled) {
+                void loadWeather();
+            }
+            else {
                 refreshGeneration.current++;
+                fetchControllerRef.current?.abort();
+            }
         };
         const handleTempUnitUpdate = () => {
             setTempUnit((settings.get("temp-unit") || "celsius") as "celsius" | "fahrenheit");
@@ -399,12 +446,15 @@ export default function WeatherWidget() {
         const handleForecastSettingUpdate = () => {
             setForecastEnabled(settings.get("settings-weather-forecast") !== "false");
             if (settings.get("settings-weather-forecast") === "false") {
+                openedByClickRef.current = false;
                 setShowForecast(false);
             }
         };
         const unsubscribe = settings.subscribe((key) => {
-            if (key === "settings-weather" || key === "weather-mode" || key === "weather-manual-location")
-                handleUpdate();
+            if (key === "settings-weather")
+                handleUpdate(false);
+            if (key === "weather-mode" || key === "weather-manual-location")
+                handleUpdate(true);
             if (key === "temp-unit")
                 handleTempUnitUpdate();
             if (key === "settings-weather-forecast")
@@ -413,6 +463,7 @@ export default function WeatherWidget() {
         return () => {
             active = false;
             refreshGeneration.current++;
+            fetchControllerRef.current?.abort();
             unsubscribe();
             clearInterval(intervalTimer);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -422,16 +473,19 @@ export default function WeatherWidget() {
             }
         };
     }, [loadWeather]);
+
     useEffect(() => {
         if (!showForecast)
             return;
-        const handleKeyDown = (e: KeyboardEvent) => {
+        const handleKeyDown = (e: globalThis.KeyboardEvent) => {
             if (e.key === "Escape") {
+                openedByClickRef.current = false;
                 setShowForecast(false);
             }
         };
-        const handleClickOutside = (e: MouseEvent) => {
+        const handleClickOutside = (e: globalThis.MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+                openedByClickRef.current = false;
                 setShowForecast(false);
             }
         };
@@ -442,10 +496,10 @@ export default function WeatherWidget() {
             document.removeEventListener("mousedown", handleClickOutside);
         };
     }, [showForecast]);
-    if (!loaded)
+
+    if (!loaded || !enabled)
         return null;
-    if (!enabled)
-        return null;
+
     if (!weather) {
         return (<div className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none">
         <button type="button" onClick={loadWeather} className="animate-fade-in-up flex items-center gap-1.5 text-[var(--foreground)]/40 hover:text-[var(--foreground)]/70 text-[13px] font-light tracking-wide weather-text pointer-events-auto transition-colors duration-200 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2 py-1 -mx-2 -my-1" title="Click to load weather (or set city in settings)" aria-label="Load weather">
@@ -454,13 +508,13 @@ export default function WeatherWidget() {
         </button>
       </div>);
     }
+
     const displayTemp = (celsius: number) => tempUnit === "fahrenheit" ? Math.round((celsius * 9) / 5 + 32) : Math.round(celsius);
     const displayWind = (kmh: number) => tempUnit === "fahrenheit"
         ? `${Math.round(kmh * 0.621371)} mph`
         : `${Math.round(kmh)} km/h`;
-    const openForecast = () => {
-        if (!forecastEnabled || !weather)
-            return;
+
+    const populateForecastHours = () => {
         const nowMs = Date.now();
         const hours = (weather.hourly.time ?? [])
             .map((iso, i) => ({
@@ -473,17 +527,35 @@ export default function WeatherWidget() {
             .filter((h) => new Date(h.iso).getTime() >= nowMs - 30 * 60 * 1000)
             .slice(0, 6);
         setForecastHours(hours);
+    };
+
+    const openForecast = (byClick = false) => {
+        if (!forecastEnabled || !weather)
+            return;
+        if (byClick)
+            openedByClickRef.current = true;
+        populateForecastHours();
         setShowForecast(true);
     };
+
+    const closeForecast = () => {
+        openedByClickRef.current = false;
+        setShowForecast(false);
+    };
+
     const toggleForecast = () => {
-        if (showForecast) {
-            setShowForecast(false);
+        if (showForecast && openedByClickRef.current) {
+            closeForecast();
         }
         else {
-            openForecast();
+            openForecast(true);
         }
     };
-    return (<div ref={containerRef} className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none" onMouseEnter={openForecast} onMouseLeave={() => setShowForecast(false)}>
+
+    return (<div ref={containerRef} className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none" onMouseEnter={() => openForecast(false)} onMouseLeave={() => {
+            if (!openedByClickRef.current)
+                setShowForecast(false);
+        }}>
 
       <button type="button" onClick={toggleForecast} aria-expanded={showForecast} aria-haspopup="dialog" aria-label={`Weather: ${displayTemp(weather.current.temperature)} degrees, ${getDescription(weather.current.weatherCode)} in ${weather.location || "current location"}`} className="animate-fade-in-up group/weather flex items-center gap-1.5 text-[var(--foreground)]/50 hover:text-[var(--foreground)]/80 focus-visible:text-[var(--foreground)]/90 text-[13px] font-light tracking-wide weather-text pointer-events-auto cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 hover:bg-[var(--foreground)]/5 outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2.5 py-1.5 sm:py-1 -mx-2 -my-1">
         <WeatherIcon code={weather.current.weatherCode} isDay={weather.current.isDay} className="w-3.5 h-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/weather:scale-120 group-hover/weather:-rotate-6 text-[var(--accent)]" strokeWidth={1.5}/>
@@ -498,7 +570,7 @@ export default function WeatherWidget() {
           </span>)}
       </button>
 
-      {forecastEnabled && showForecast && (<div className="absolute left-6 sm:left-12 top-14 sm:top-18 z-50 pointer-events-auto animate-liquid-drop max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-auto max-sm:bottom-[max(1rem,var(--safe-area-bottom))] max-sm:w-auto">
+      {forecastEnabled && showForecast && (<div role="dialog" aria-label="Weather forecast" className="absolute left-6 sm:left-12 top-14 sm:top-18 z-50 pointer-events-auto animate-liquid-drop max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-auto max-sm:bottom-[max(1rem,var(--safe-area-bottom))] max-sm:w-auto">
           <div className="rounded-2xl glass-dropdown p-4 min-w-[280px] max-w-[340px] max-sm:min-w-0 max-sm:w-full flex flex-col gap-3 shadow-2xl backdrop-blur-2xl">
 
             <div className="flex items-start justify-between gap-3">
@@ -511,10 +583,13 @@ export default function WeatherWidget() {
                   {weather.current.apparentTemperature !== undefined && (<> &middot; Feels {displayTemp(weather.current.apparentTemperature)}°</>)}
                 </span>
               </div>
-              <div className="text-right shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xl font-light tabular-nums text-[var(--foreground)]/95">
                   {displayTemp(weather.current.temperature)}°
                 </span>
+                <button type="button" onClick={closeForecast} aria-label="Close forecast" className="sm:hidden p-1.5 rounded-lg text-[var(--foreground)]/50 hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/5 cursor-pointer">
+                  <X className="w-4 h-4"/>
+                </button>
               </div>
             </div>
 
@@ -545,6 +620,10 @@ export default function WeatherWidget() {
                   {weather.daily.time.slice(0, 2).map((day, i) => {
                     const max = weather.daily.temperature_2m_max[i];
                     const min = weather.daily.temperature_2m_min[i];
+                    const rawStart = Math.max(0, Math.min(100, ((min + 10) / 45) * 100));
+                    const rawEnd = Math.max(rawStart + 8, Math.min(100, ((max + 10) / 45) * 100));
+                    const leftPct = Math.min(92, rawStart);
+                    const rightPct = Math.max(0, 100 - Math.max(leftPct + 8, rawEnd));
                     return (<div key={day} className="flex items-center justify-between text-[11px] hover:bg-[var(--foreground)]/4 rounded-lg px-1.5 py-0.5 -mx-1.5 transition-colors duration-200">
                         <span className="font-medium text-[var(--foreground)]/70 w-12">
                           {i === 0 ? "Today" : formatDay(day)}
@@ -555,8 +634,8 @@ export default function WeatherWidget() {
                           </span>
                           <div className="h-1 flex-1 rounded-full bg-[var(--foreground)]/10 overflow-hidden relative">
                             <div className="absolute top-0 bottom-0 rounded-full bg-[var(--accent)]/50 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]" style={{
-                            left: `${Math.max(0, Math.min(60, ((min + 10) / 45) * 100))}%`,
-                            right: `${Math.max(0, Math.min(60, (1 - (max + 10) / 45) * 100))}%`,
+                            left: `${leftPct}%`,
+                            right: `${rightPct}%`,
                         }}/>
                           </div>
                           <span className="tabular-nums font-mono text-[10px] text-[var(--foreground)]/85 w-7 text-left">

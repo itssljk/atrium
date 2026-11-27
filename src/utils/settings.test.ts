@@ -26,6 +26,25 @@ describe("settings store", () => {
         window.localStorage.setItem(`${LEGACY_STORAGE_PREFIX}username`, "Legacy");
         expect(settings.get("username")).toBe("Legacy");
     });
+    it("set clears legacy slate- key so empty string does not resurrect legacy value", () => {
+        window.localStorage.setItem(`${LEGACY_STORAGE_PREFIX}username`, "Legacy");
+        settings.set("username", "");
+        expect(window.localStorage.getItem(`${LEGACY_STORAGE_PREFIX}username`)).toBeNull();
+        expect(settings.get("username")).toBe("");
+    });
+    it("resetUserSettings clears cached weather and quote keys while keeping unrelated keys", () => {
+        window.localStorage.setItem(`${STORAGE_PREFIX}weather-cached-data`, "{}");
+        window.localStorage.setItem(`${STORAGE_PREFIX}weather-cached-location`, "Zurich");
+        window.localStorage.setItem(`${STORAGE_PREFIX}weather-location-granted`, "true");
+        window.localStorage.setItem(`${STORAGE_PREFIX}quotes-cache-v2`, "[]");
+        window.localStorage.setItem("unrelated-app-key", "keep");
+        settings.resetUserSettings();
+        expect(settings.get("weather-cached-data")).toBe("");
+        expect(settings.get("weather-cached-location")).toBe("");
+        expect(settings.get("weather-location-granted")).toBe("");
+        expect(settings.get("quotes-cache-v2")).toBe("");
+        expect(window.localStorage.getItem("unrelated-app-key")).toBe("keep");
+    });
     it("getValue parses through the schema with defaults", () => {
         expect(settings.getValue("settings-glow")).toBe(true);
         expect(settings.getValue("temp-unit")).toBe("celsius");

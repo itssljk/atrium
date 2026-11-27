@@ -1,6 +1,9 @@
 import { settings } from "@/utils/settings";
+import { sanitizeHttpUrl } from "@/utils/url";
 import type { CustomBang } from "@/settings/types";
+
 export type PrivacyLevel = "private" | "eco" | "standard" | "custom";
+
 export interface SearchEngine {
     id: string;
     name: string;
@@ -8,23 +11,23 @@ export interface SearchEngine {
     domain: string;
     suggestUrl?: string;
     parseSuggestions?: (data: unknown) => string[];
-    jsonpCallbackParam?: string;
-    supportsJsonp?: boolean;
     webSuggestPath?: string;
     defaultEnabled?: boolean;
     privacyLabel: string;
     privacyLevel: PrivacyLevel;
     privacyDetail?: string;
 }
+
 export interface SuggestEngine extends SearchEngine {
     suggestUrl: string;
     parseSuggestions: (data: unknown) => string[];
-    jsonpCallbackParam?: string;
 }
+
 export function isExtensionContext(): boolean {
     return typeof window !== "undefined" && (window.location.protocol === "chrome-extension:" ||
         window.location.protocol === "moz-extension:");
 }
+
 export interface BangDefinition {
     bang: string;
     name: string;
@@ -32,7 +35,9 @@ export interface BangDefinition {
     domain: string;
     alias?: boolean;
 }
+
 export const DEFAULT_WEB_ENGINE_ID = "google";
+
 export const SEARCH_BANGS: Record<string, BangDefinition> = {
     "!g": { bang: "!g", name: "Google", url: "https://www.google.com/search?q=%s", domain: "google.com" },
     "!google": { bang: "!google", name: "Google", url: "https://www.google.com/search?q=%s", domain: "google.com", alias: true },
@@ -82,85 +87,60 @@ export const SEARCH_BANGS: Record<string, BangDefinition> = {
     "!arxiv": { bang: "!arxiv", name: "arXiv", url: "https://arxiv.org/search/?query=%s&searchtype=all", domain: "arxiv.org" },
     "!py": { bang: "!py", name: "Python Docs", url: "https://docs.python.org/3/search.html?q=%s", domain: "docs.python.org" },
 };
+
 export function isSuggestEngine(e: SearchEngine): e is SuggestEngine {
     return !!e.suggestUrl && !!e.parseSuggestions;
 }
+
 export function supportsRemoteSuggestions(e: SearchEngine): e is SuggestEngine {
     if (!isSuggestEngine(e))
         return false;
-    return isExtensionContext() || !!e.supportsJsonp || !!e.webSuggestPath;
+    return isExtensionContext() || !!e.webSuggestPath;
 }
+
 export function resolveSuggestUrl(e: SuggestEngine): string {
     if (isExtensionContext() || !e.webSuggestPath) {
         return e.suggestUrl;
     }
     return e.webSuggestPath;
 }
-export function suggestionTransport(e: SuggestEngine): "fetch" | "jsonp" {
-    if (isExtensionContext())
-        return "fetch";
-    return e.webSuggestPath ? "fetch" : "jsonp";
+
+export function suggestionTransport(_e: SuggestEngine): "fetch" {
+    return "fetch";
 }
+
 function parseGoogleSuggest(data: unknown): string[] {
-    const arr = data as [
-        string,
-        string[]
-    ];
-    return arr?.[1] ?? [];
+    if (!Array.isArray(data) || !Array.isArray(data[1]))
+        return [];
+    return data[1].filter((item): item is string => typeof item === "string");
 }
-function jsonpFetch(url: string, callbackParam: string, timeoutMs = 5000): Promise<unknown> {
-    const callbackName = `_atrium_jsonp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    return new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        const timeout = setTimeout(() => {
-            cleanup();
-            reject(new Error("JSONP timeout"));
-        }, timeoutMs);
-        const cleanup = () => {
-            clearTimeout(timeout);
-            (window as unknown as Record<string, unknown>)[callbackName] = () => {
-                try {
-                    delete (window as unknown as Record<string, unknown>)[callbackName];
-                }
-                catch {
-                    (window as unknown as Record<string, unknown>)[callbackName] = undefined;
-                }
-            };
-            if (script.parentNode)
-                script.parentNode.removeChild(script);
-        };
-        (window as unknown as Record<string, unknown>)[callbackName] = (data: unknown) => {
-            cleanup();
-            try {
-                delete (window as unknown as Record<string, unknown>)[callbackName];
-            }
-            catch {
-                (window as unknown as Record<string, unknown>)[callbackName] = undefined;
-            }
-            resolve(data);
-        };
-        script.src = `${url}${callbackParam}${callbackName}`;
-        script.onerror = () => {
-            cleanup();
-            reject(new Error("JSONP script error"));
-        };
-        document.head.appendChild(script);
-    });
-}
-export async function fetchSuggestion(url: string, callbackParam: string, transport: "fetch" | "jsonp" = "fetch"): Promise<unknown> {
-    if (transport === "jsonp") {
-        return jsonpFetch(url, callbackParam);
-    }
-    let res = await fetch(url);
+
+export async function fetchSuggestion(url: string, signal?: AbortSignal): Promise<unknown> {
+    let res = await fetch(url, { signal });
     if (res.status === 429 || res.status === 503) {
-        await new Promise((resolve) => setTimeout(resolve, 450));
-        res = await fetch(url);
+        await new Promise<void>((resolve, reject) => {
+            if (signal?.aborted) {
+                reject(new DOMException("The operation was aborted.", "AbortError"));
+                return;
+            }
+            const onAbort = () => {
+                clearTimeout(timer);
+                reject(new DOMException("The operation was aborted.", "AbortError"));
+            };
+            const timer = setTimeout(() => {
+                signal?.removeEventListener("abort", onAbort);
+                resolve();
+            }, 450);
+            signal?.addEventListener("abort", onAbort, { once: true });
+        });
+        res = await fetch(url, { signal });
     }
     if (!res.ok) {
         throw new Error(`Fetch suggestion failed (${res.status})`);
     }
     return await res.json();
 }
+
 export const ENGINES: SearchEngine[] = [
     {
         id: "google",
@@ -169,8 +149,7 @@ export const ENGINES: SearchEngine[] = [
         domain: "google.com",
         suggestUrl: "https://suggestqueries.google.com/complete/search?client=chrome&q=",
         parseSuggestions: parseGoogleSuggest,
-        jsonpCallbackParam: "&callback=",
-        supportsJsonp: true,
+        webSuggestPath: "/google-suggest/complete/search?client=chrome&q=",
         privacyLabel: "Standard",
         privacyLevel: "standard",
         privacyDetail: "Personalized search & query logging",
@@ -182,7 +161,6 @@ export const ENGINES: SearchEngine[] = [
         domain: "duckduckgo.com",
         suggestUrl: "https://duckduckgo.com/ac/?type=list&q=",
         parseSuggestions: parseGoogleSuggest,
-        supportsJsonp: false,
         webSuggestPath: "/ddg-ac/ac/?type=list&q=",
         privacyLabel: "Zero Tracking",
         privacyLevel: "private",
@@ -195,7 +173,6 @@ export const ENGINES: SearchEngine[] = [
         domain: "brave.com",
         suggestUrl: "https://search.brave.com/api/suggest?rich=false&q=",
         parseSuggestions: parseGoogleSuggest,
-        supportsJsonp: false,
         webSuggestPath: "/brave-suggest/api/suggest?rich=false&q=",
         privacyLabel: "Independent",
         privacyLevel: "private",
@@ -206,7 +183,7 @@ export const ENGINES: SearchEngine[] = [
         name: "Ecosia",
         url: "https://www.ecosia.org/search?q=%s",
         domain: "ecosia.org",
-        privacyLabel: "Eco · Private",
+        privacyLabel: "Eco \u00b7 Private",
         privacyLevel: "eco",
         privacyDetail: "100% renewable, plants trees",
     },
@@ -220,6 +197,7 @@ export const ENGINES: SearchEngine[] = [
         privacyDetail: "Google results with total privacy",
     },
 ];
+
 function loadCustomEngines(): SearchEngine[] {
     if (typeof window === "undefined")
         return [];
@@ -230,25 +208,32 @@ function loadCustomEngines(): SearchEngine[] {
         const parsed = JSON.parse(saved);
         if (!Array.isArray(parsed))
             return [];
-        return parsed.map((e: {
-            id?: string;
-            name?: string;
-            url?: string;
-            domain?: string;
-        }) => ({
-            id: e.id || `custom-${Date.now()}`,
-            name: e.name || "Custom",
-            url: e.url || "https://www.google.com/search?q=%s",
-            domain: e.domain || "example.com",
-            privacyLabel: "Custom",
-            privacyLevel: "custom" as PrivacyLevel,
-            privacyDetail: "Custom user-configured engine",
-        }));
+        const valid: SearchEngine[] = [];
+        for (let i = 0; i < parsed.length; i++) {
+            const e = parsed[i];
+            if (!e || typeof e !== "object")
+                continue;
+            const rawUrl = typeof e.url === "string" ? e.url : "";
+            const safeUrl = sanitizeHttpUrl(rawUrl, true);
+            if (!safeUrl)
+                continue;
+            valid.push({
+                id: typeof e.id === "string" && e.id ? e.id : `custom-${Date.now()}-${i}`,
+                name: typeof e.name === "string" && e.name ? e.name : "Custom",
+                url: safeUrl,
+                domain: typeof e.domain === "string" && e.domain ? e.domain : "example.com",
+                privacyLabel: "Custom",
+                privacyLevel: "custom" as PrivacyLevel,
+                privacyDetail: "Custom user-configured engine",
+            });
+        }
+        return valid;
     }
     catch {
         return [];
     }
 }
+
 export function getEngines(): SearchEngine[] {
     const all = [...ENGINES, ...loadCustomEngines()];
     if (typeof window === "undefined")
@@ -276,6 +261,7 @@ export function getEngines(): SearchEngine[] {
         return all;
     }
 }
+
 export function loadCustomBangs(): CustomBang[] {
     if (typeof window === "undefined")
         return [];
@@ -291,12 +277,14 @@ export function loadCustomBangs(): CustomBang[] {
             typeof (b as CustomBang).id === "string" &&
             typeof (b as CustomBang).bang === "string" &&
             typeof (b as CustomBang).name === "string" &&
-            typeof (b as CustomBang).url === "string");
+            typeof (b as CustomBang).url === "string" &&
+            sanitizeHttpUrl((b as CustomBang).url, true) !== null);
     }
     catch {
         return [];
     }
 }
+
 export function loadDeletedBangs(): string[] {
     if (typeof window === "undefined")
         return [];
@@ -313,6 +301,7 @@ export function loadDeletedBangs(): string[] {
         return [];
     }
 }
+
 export interface ResolvedBang {
     bang: string;
     name: string;
@@ -320,6 +309,7 @@ export interface ResolvedBang {
     url: string;
     isCustom?: boolean;
 }
+
 export function resolveBang(bangToken: string, customOrLoadedEngines: SearchEngine[] = [], customBangs?: CustomBang[], deletedBangs?: string[]): ResolvedBang | null {
     const lower = bangToken.toLowerCase();
     const bangs = customBangs ?? loadCustomBangs();
@@ -334,7 +324,9 @@ export function resolveBang(bangToken: string, customOrLoadedEngines: SearchEngi
             isCustom: true,
         };
     }
-    if (SEARCH_BANGS[lower] && !deleted.includes(lower)) {
+    if (SEARCH_BANGS[lower]) {
+        if (deleted.includes(lower))
+            return null;
         const def = SEARCH_BANGS[lower];
         return {
             bang: def.bang,
@@ -357,6 +349,7 @@ export function resolveBang(bangToken: string, customOrLoadedEngines: SearchEngi
     }
     return null;
 }
+
 export interface DetectedBangInfo {
     bangToken: string;
     name: string;
@@ -366,6 +359,7 @@ export interface DetectedBangInfo {
     isTrailing: boolean;
     isCustom?: boolean;
 }
+
 export function detectBang(rawQuery: string, customOrLoadedEngines: SearchEngine[] = [], customBangs?: CustomBang[], deletedBangs?: string[]): DetectedBangInfo | null {
     const trimmed = rawQuery.trim();
     if (!trimmed)
@@ -404,12 +398,14 @@ export function detectBang(rawQuery: string, customOrLoadedEngines: SearchEngine
     }
     return null;
 }
+
 export interface BangSuggestion {
     bang: string;
     name: string;
     domain: string;
     isCustom?: boolean;
 }
+
 export function getBangSuggestions(prefix: string, max = 8, customBangs?: CustomBang[], deletedBangs?: string[]): BangSuggestion[] {
     const clean = prefix.trim().toLowerCase();
     if (!clean.startsWith("!"))
@@ -457,6 +453,7 @@ export function getBangSuggestions(prefix: string, max = 8, customBangs?: Custom
     }
     return results;
 }
+
 export function parseSearchQuery(rawQuery: string, defaultEngine: SearchEngine, customOrLoadedEngines: SearchEngine[] = [], customBangs?: CustomBang[], deletedBangs?: string[]): {
     url: string;
     isBang: boolean;
@@ -469,43 +466,46 @@ export function parseSearchQuery(rawQuery: string, defaultEngine: SearchEngine, 
     const detected = detectBang(trimmed, customOrLoadedEngines, customBangs, deletedBangs);
     if (detected) {
         const targetQuery = detected.remainingQuery.trim();
-        let finalUrl: string;
+        let finalUrl: string | null;
         if (!targetQuery) {
-            finalUrl = `https://${detected.domain}`;
+            finalUrl = sanitizeHttpUrl(`https://${detected.domain}`);
         }
         else {
             const replaced = detected.url.replace("%s", encodeURIComponent(targetQuery));
-            finalUrl = /^https?:\/\//i.test(replaced) ? replaced : "https://" + replaced;
+            finalUrl = sanitizeHttpUrl(replaced, true);
         }
-        return {
-            url: finalUrl,
-            isBang: true,
-            engineName: detected.name,
-        };
+        if (finalUrl) {
+            return {
+                url: finalUrl,
+                isBang: true,
+                engineName: detected.name,
+            };
+        }
     }
-    let finalUrl = defaultEngine.url.replace("%s", encodeURIComponent(trimmed));
-    if (!/^https?:\/\//i.test(finalUrl)) {
-        finalUrl = "https://" + finalUrl;
-    }
+    const replacedDefault = defaultEngine.url.replace("%s", encodeURIComponent(trimmed));
+    const safeDefaultUrl = sanitizeHttpUrl(replacedDefault, true)
+        ?? `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
     return {
-        url: finalUrl,
+        url: safeDefaultUrl,
         isBang: false,
         engineName: defaultEngine.name,
     };
 }
+
 export function faviconUrl(domain: string, size = 64): string {
-    return `https://www.google.com/s2/favicons?sz=${size}&domain=${domain}`;
+    return `https://www.google.com/s2/favicons?sz=${size}&domain=${encodeURIComponent(domain)}`;
 }
+
 const suggestionCache = new Map<string, string[]>();
 const SUGGESTION_CACHE_MAX = 128;
-export async function fetchSuggestionsForEngine(e: SuggestEngine, query: string): Promise<string[]> {
+
+export async function fetchSuggestionsForEngine(e: SuggestEngine, query: string, signal?: AbortSignal): Promise<string[]> {
     const cacheKey = `${e.id}:${query}`;
     const cached = suggestionCache.get(cacheKey);
     if (cached)
         return cached;
     const url = `${resolveSuggestUrl(e)}${encodeURIComponent(query)}`;
-    const transport = suggestionTransport(e);
-    const data = await fetchSuggestion(url, e.jsonpCallbackParam || "&callback=", transport);
+    const data = await fetchSuggestion(url, signal);
     const parsed = e.parseSuggestions(data).slice(0, 8);
     if (suggestionCache.size >= SUGGESTION_CACHE_MAX) {
         const oldest = suggestionCache.keys().next().value;

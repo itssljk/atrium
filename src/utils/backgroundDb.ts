@@ -3,6 +3,7 @@ const LEGACY_DB_NAME = "slate-tabs-db";
 const STORE_NAME = "backgrounds";
 const UPLOAD_KEY = "custom-upload";
 const DB_VERSION = 1;
+
 function openDb(name: string): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         if (typeof window === "undefined" || !window.indexedDB) {
@@ -20,6 +21,7 @@ function openDb(name: string): Promise<IDBDatabase> {
         };
     });
 }
+
 export async function optimizeWallpaperBlob(file: Blob): Promise<Blob> {
     if (typeof window === "undefined" || !file.type.startsWith("image/")) {
         return file;
@@ -30,7 +32,6 @@ export async function optimizeWallpaperBlob(file: Blob): Promise<Blob> {
     return new Promise((resolve) => {
         const img = new Image();
         const objectUrl = URL.createObjectURL(file);
-        img.src = objectUrl;
         img.onload = () => {
             URL.revokeObjectURL(objectUrl);
             const MAX_WIDTH = 2560;
@@ -73,8 +74,10 @@ export async function optimizeWallpaperBlob(file: Blob): Promise<Blob> {
             URL.revokeObjectURL(objectUrl);
             resolve(file);
         };
+        img.src = objectUrl;
     });
 }
+
 let wallpaperOperation = Promise.resolve();
 
 async function withWallpaperLock<T>(operation: () => Promise<T>): Promise<T> {
@@ -89,15 +92,30 @@ async function withWallpaperLock<T>(operation: () => Promise<T>): Promise<T> {
 async function writeWallpaperRecord(dbName: string, write: (store: IDBObjectStore) => void): Promise<void> {
     const db = await openDb(dbName);
     return new Promise((resolve, reject) => {
+        let settled = false;
+        const finishResolve = () => {
+            if (settled)
+                return;
+            settled = true;
+            db.close();
+            resolve();
+        };
+        const finishReject = (err: unknown) => {
+            if (settled)
+                return;
+            settled = true;
+            db.close();
+            reject(err);
+        };
         try {
             const transaction = db.transaction(STORE_NAME, "readwrite");
-            transaction.oncomplete = () => { db.close(); resolve(); };
-            transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error("Wallpaper storage transaction aborted")); };
+            transaction.oncomplete = finishResolve;
+            transaction.onabort = () => finishReject(transaction.error ?? new Error("Wallpaper storage transaction aborted"));
+            transaction.onerror = () => finishReject(transaction.error ?? new Error("Wallpaper storage transaction failed"));
             write(transaction.objectStore(STORE_NAME));
         }
         catch (error) {
-            db.close();
-            reject(error);
+            finishReject(error);
         }
     });
 }
@@ -109,6 +127,7 @@ export function saveBackgroundBlob(blob: Blob): Promise<Blob> {
         return optimized;
     });
 }
+
 export function getBackgroundBlob(): Promise<Blob | null> {
     return withWallpaperLock(readWallpaperBlob);
 }
@@ -118,7 +137,7 @@ async function readWallpaperRecord(dbName: string): Promise<Blob | null> {
     try {
         return await new Promise<Blob | null>((resolve, reject) => {
             const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(UPLOAD_KEY);
-            request.onsuccess = () => resolve(request.result ?? null);
+            request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
             request.onerror = () => reject(request.error);
         });
     }
@@ -148,12 +167,28 @@ async function readWallpaperBlob(): Promise<Blob | null> {
         return null;
     }
 }
+
 export function clearBackgroundBlob(): Promise<void> {
     return withWallpaperLock(async () => {
-        await writeWallpaperRecord(LEGACY_DB_NAME, (store) => store.delete(UPLOAD_KEY));
-        await writeWallpaperRecord(DB_NAME, (store) => store.delete(UPLOAD_KEY));
+        let firstError: unknown = null;
+        try {
+            await writeWallpaperRecord(LEGACY_DB_NAME, (store) => store.delete(UPLOAD_KEY));
+        }
+        catch (err) {
+            firstError = err;
+        }
+        try {
+            await writeWallpaperRecord(DB_NAME, (store) => store.delete(UPLOAD_KEY));
+        }
+        catch (err) {
+            if (!firstError)
+                firstError = err;
+        }
+        if (firstError)
+            throw firstError;
     });
 }
+
 export interface BackgroundSettings {
     type: "default" | "curated" | "upload" | "url" | "bing";
     opacity: number;
@@ -162,6 +197,7 @@ export interface BackgroundSettings {
     curatedUrl: string;
     urlLink: string;
 }
+
 export const DEFAULT_BG_SETTINGS: BackgroundSettings = {
     type: "default",
     opacity: 50,

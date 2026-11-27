@@ -1,123 +1,212 @@
-import Link from "@/components/core/Link";
-import { ChevronLeft, Scale, Shield, AlertTriangle } from "lucide-react";
-import BackgroundOverlay from "@/components/widgets/BackgroundOverlay";
+import {
+    LegalCallout,
+    LegalCode,
+    LegalExternalLink,
+    LegalLayout,
+    LegalList,
+    LegalSection,
+    useReadingMode,
+    type LegalTocItem,
+} from "@/components/legal/LegalLayout";
 import { siteConfig } from "@/config/site";
+
+const TOC: readonly LegalTocItem[] = [
+    { id: "overview", number: "01", title: "At a Glance" },
+    { id: "acceptance", number: "02", title: "Scope & Acceptance" },
+    { id: "service", number: "03", title: "What Atrium Provides" },
+    { id: "your-content", number: "04", title: "Your Content & Acceptable Use" },
+    { id: "third-parties", number: "05", title: "Third-Party Services" },
+    { id: "licensing", number: "06", title: "Open Source & Brand Rights" },
+    { id: "warranties", number: "07", title: "Warranties & Liability" },
+    { id: "updates-contact", number: "08", title: "Updates & Contact" },
+];
+
 export default function TermsPage() {
-    return (<div className="relative isolate min-h-screen min-h-dvh w-full flex flex-col p-4 sm:p-8 md:p-12 pt-[max(1rem,var(--safe-area-top))] pb-[max(1rem,var(--safe-area-bottom))] pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] sm:p-8 md:p-12 bg-[var(--background)] text-[var(--foreground)] transition-colors duration-400">
-      <BackgroundOverlay />
+    const [mode, setMode] = useReadingMode("full");
+    const isPlain = mode === "plain";
 
-      <div className="absolute top-[20%] left-[30%] w-[300px] h-[300px] sm:w-[500px] sm:h-[500px] rounded-full bg-[var(--accent)]/10 dark:bg-[var(--accent)]/6 blur-[90px] sm:blur-[140px] pointer-events-none -z-10 animate-breathe"/>
+    return (
+      <LegalLayout
+        activePage="tos"
+        title="Terms of Service"
+        subtitle={
+          isPlain
+            ? "Simple ground rules for using Atrium—what it is, what you own, and what we aren’t responsible for."
+            : "Terms governing use of the Atrium start page web application and browser extension."
+        }
+        lastUpdated="November 22, 2026"
+        mode={mode}
+        onModeChange={setMode}
+        toc={TOC}
+      >
+        {/* 01: At a Glance */}
+        <LegalSection id="overview" number="01" title="At a Glance">
+          <LegalCallout title={isPlain ? "The short version" : "Open Source Application Terms"}>
+            {isPlain ? (
+              <p>
+                Atrium is a free, open-source start page you can use as a website or browser extension. Your settings, shortcuts, and uploaded wallpapers stay yours. Because Atrium is free software provided &ldquo;as is,&rdquo; we can&apos;t promise zero bugs or guarantee outside services like weather or search, and you should export backups of settings you care about.
+              </p>
+            ) : (
+              <p>
+                Atrium is open-source software distributed under the MIT License. These Terms describe how the Atrium application operates and set boundaries around warranties, liability, third-party services, and project trademarks. They do not restrict rights granted to you under the MIT License for the source code.
+              </p>
+            )}
+          </LegalCallout>
+        </LegalSection>
 
-      <header className="w-full max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-[var(--divider)] mb-8">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="p-2 rounded-full bg-[var(--foreground)]/5 border border-[var(--glass-border)] text-[var(--foreground)]/70 hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/10 active:scale-90 hover:scale-105 transition-all duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] cursor-pointer shadow-sm" title="Back to Home">
-            <ChevronLeft className="w-5 h-5 text-[var(--accent)]"/>
-          </Link>
-          <div className="flex flex-col">
-            <h1 className="text-xl sm:text-2xl font-light tracking-wide text-[var(--foreground)]">Terms of Service</h1>
-            <p className="text-[10px] tracking-wider text-[var(--foreground)]/45 uppercase font-medium mt-0.5">
-              Legal agreements for Atrium Tabs users
-            </p>
-          </div>
-        </div>
-        <span className="text-[10px] tracking-[0.2em] font-light text-[var(--foreground)]/40 dark:text-[var(--accent)]/55 uppercase select-none">
-          v{siteConfig.version}
-        </span>
-      </header>
+        {/* 02: Scope & Acceptance */}
+        <LegalSection id="acceptance" number="02" title="Scope & Acceptance">
+          {isPlain ? (
+            <>
+              <p>
+                By using Atrium (either in your browser as a new-tab extension or on a website), you agree to these basic terms.
+              </p>
+              <p>
+                Atrium is maintained as a community open-source project—not by a separate corporation. Also, these terms don&apos;t take away any permissions you get from our MIT open-source code license or the licenses of third-party tools included in Atrium.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                By accessing or using the Atrium web application or browser extension, you acknowledge these Terms of Service. These Terms supplement—and do not replace or narrow—the{" "}
+                <LegalExternalLink href={`${siteConfig.links.github}/blob/main/LICENSE`}>MIT License</LegalExternalLink>{" "}
+                governing the codebase or the separate licenses governing bundled fonts and third-party components.
+              </p>
+              <p>
+                Atrium is developed as an open-source software project without a separate corporate contracting entity. If you require a formal commercial contract or legal determination for organizational deployment, obtain independent legal advice before relying on these Terms.
+              </p>
+            </>
+          )}
+        </LegalSection>
 
-      <main className="animate-fade-in-up w-full max-w-3xl mx-auto flex-1 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] backdrop-blur-2xl p-6 sm:p-8 shadow-xl flex flex-col gap-8 relative min-h-[450px] transition-all duration-300">
-
-        <div className="p-4 rounded-xl border border-[var(--glass-border)]/50 bg-[var(--foreground)]/[0.01] flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-[var(--accent)]/10 text-[var(--accent)] shrink-0">
-            <Scale className="w-5 h-5"/>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-semibold text-[var(--foreground)]/90">Open Source Terms</span>
-            <p className="text-xs text-[var(--foreground)]/50 leading-relaxed">
-              These terms describe use of the Atrium Tabs application. <span className="text-[var(--foreground)]/40">(Last updated: June 2, 2026)</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-6 text-sm text-[var(--foreground)]/80 leading-relaxed">
-
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)] flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[var(--accent)]"/> 1. Acceptance of Terms
-            </h2>
+        {/* 03: What Atrium Provides */}
+        <LegalSection id="service" number="03" title="What Atrium Provides">
+          {isPlain ? (
             <p>
-              These terms describe the application and its limitations. They do not replace the MIT License or licenses that apply to third-party components and content. The repository does not identify a separate contracting entity; obtain legal advice before relying on these terms as an agreement.
+              Atrium gives you a customizable browser start page with themes, accent colors, greetings and quotes, a search bar with <LegalCode>!bang</LegalCode> shortcuts, quicklinks, a mail button, local weather, custom wallpapers, JSON backup/restore, and optional browser settings sync. Everything runs on your device—there are no Atrium accounts, cloud servers, or guaranteed uptime for hosted copies.
             </p>
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)]">2. Description of Service</h2>
+          ) : (
             <p>
-              Atrium Tabs is a browser start page dashboard that runs its application logic client-side and allows customization of theme colors, quicklinks, search routing, greetings, and weather. Hosted copies serve static application files through their hosting provider. This repository includes no project-operated user accounts or application database.
+              Atrium is a client-side browser start page and new-tab dashboard offering customizable themes and accents, ambient visual controls, low-motion mode, greetings and quotes, multi-engine search with built-in and custom <LegalCode>!bangs</LegalCode>, quicklink shortcuts, a mail shortcut widget, local weather forecasts, multiple background sources, local JSON backup/restore, and optional browser sync storage. Hosted copies serve static files only; Atrium operates no user accounts or application backend and makes no availability commitment for hosted instances.
             </p>
-          </section>
+          )}
+        </LegalSection>
 
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)]">3. User Customization & Content</h2>
+        {/* 04: Your Content & Acceptable Use */}
+        <LegalSection id="your-content" number="04" title="Your Content & Acceptable Use">
+          {isPlain ? (
+            <LegalList>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Your stuff stays yours:</strong> Any settings, shortcuts, custom search engines, or wallpaper photos you upload belong to you (or whoever owns the rights to them).
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Online wallpapers aren&apos;t transferred to you:</strong> Picking a curated Unsplash photo, Picsum image, or Bing Daily Wallpaper in Atrium doesn&apos;t make you the owner of that image—the photographer or source site still holds its copyright and license.
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Be lawful and respectful:</strong> Make sure any custom URLs, shortcuts, or images you add follow the law and don&apos;t violate someone else&apos;s rights, and please don&apos;t abuse any hosted website or connected APIs.
+              </li>
+            </LegalList>
+          ) : (
+            <LegalList>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Ownership of your configuration:</strong> You retain whatever rights you hold in the settings, quicklink definitions, custom search engines, <LegalCode>!bangs</LegalCode>, and images you upload locally. Settings are stored in browser storage, and uploaded wallpapers reside in local <LegalCode>IndexedDB</LegalCode>.
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Third-party media rights:</strong> Curated wallpapers, web gallery images, Bing Daily Wallpapers, and inspirational quotes remain subject to their respective creators&apos; and providers&apos; licenses and terms; selecting them within Atrium does not transfer ownership or grant redistribution rights.
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">User responsibility:</strong> You are responsible for ensuring that custom URLs, shortcut content, and uploaded images comply with applicable laws and intellectual property rights, and for refraining from abusive, automated, or disruptive use of any hosted deployment or external service endpoints.
+              </li>
+            </LegalList>
+          )}
+        </LegalSection>
+
+        {/* 05: Third-Party Services */}
+        <LegalSection id="third-parties" number="05" title="Third-Party Services & Links">
+          {isPlain ? (
             <p>
-              You retain whatever rights you hold in the settings, shortcut details, and images you provide. Third-party backgrounds remain subject to their respective owners&apos; rights and licenses; choosing an image in the app does not transfer ownership. Settings are stored in browser storage, and uploaded background image data is stored locally in IndexedDB. You are responsible for ensuring that URLs, shortcut content, and uploaded images comply with applicable laws and intellectual property rights.
+              Atrium connects straight from your browser to outside services when you use features like search, autocomplete, weather, city lookup, shortcut icons, quotes, online wallpapers, or mail links. We don&apos;t run, control, or vouch for those outside sites—their own terms and privacy policies apply, and weather forecasts or search results might sometimes be unavailable or inaccurate.
             </p>
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[var(--accent)]"/> 4. Disclaimers & Warranties
-            </h2>
-            <p className="uppercase text-xs font-semibold tracking-wider text-[var(--foreground)]/70">
-              The service is provided &quot;AS IS&quot; and &quot;AS AVAILABLE&quot;, without warranty of any kind.
-            </p>
+          ) : (
             <p>
-              To the maximum extent permitted by law, the authors and contributors of Atrium Tabs disclaim all warranties, express or implied, including but not limited to merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that the service will be uninterrupted, error-free, or entirely secure.
+              Optional features send requests directly from your browser to independent third-party providers (including search engines, Open-Meteo, BigDataCloud, OpenStreetMap Nominatim, ZenQuotes, Google Favicon Service, Unsplash, Picsum, Bing, Bing Biturl, webmail providers, browser sync providers, and any custom URLs you configure). Atrium does not control, endorse, or guarantee the uptime, accuracy (including weather forecasts or geocoding), or content of third-party services. Your use of those services is subject to their respective terms and privacy policies.
             </p>
-          </section>
+          )}
+        </LegalSection>
 
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)]">5. Limitation of Liability</h2>
+        {/* 06: Open Source & Brand Rights */}
+        <LegalSection id="licensing" number="06" title="Open Source Licensing, Fonts & Trademarks">
+          {isPlain ? (
+            <LegalList>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">The code is MIT open source:</strong> You&apos;re free to read, copy, change, and share Atrium&apos;s code as long as you keep the original{" "}
+                <LegalExternalLink href={`${siteConfig.links.github}/blob/main/LICENSE`}>MIT License</LegalExternalLink>{" "}
+                copyright notice.
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">Fonts &amp; libraries have their own licenses:</strong> The bundled fonts (Outfit and Geist Mono) use the SIL Open Font License 1.1, and other included packages/services are listed in{" "}
+                <LegalExternalLink href={`${siteConfig.links.github}/blob/main/THIRD-PARTY-NOTICES.md`}>Third-Party Notices</LegalExternalLink>.
+              </li>
+              <li>
+                <strong className="font-semibold text-[var(--foreground)]">The Atrium name &amp; logo are separate:</strong> MIT covers the code, not the Atrium name or icons. If you ship a modified version, check our{" "}
+                <LegalExternalLink href={`${siteConfig.links.github}/blob/main/TRADEMARKS.md`}>Trademarks &amp; Branding Policy</LegalExternalLink>.
+              </li>
+            </LegalList>
+          ) : (
             <p>
-              In no event shall the authors, contributors, or copyright holders of Atrium Tabs be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
+              Atrium&apos;s source code is licensed under the{" "}
+              <LegalExternalLink href={`${siteConfig.links.github}/blob/main/LICENSE`}>MIT License</LegalExternalLink>. You may use, copy, modify, and distribute the codebase provided you preserve the copyright and permission notices. The Atrium name, logo, icons, and brand marks are <strong>not</strong> covered by the MIT License and are governed by the{" "}
+              <LegalExternalLink href={`${siteConfig.links.github}/blob/main/TRADEMARKS.md`}>Trademarks &amp; Branding Policy</LegalExternalLink>. Bundled fonts (<LegalCode>Outfit</LegalCode> and <LegalCode>Geist Mono</LegalCode>) are distributed under the SIL Open Font License 1.1, and third-party libraries and external services are documented in{" "}
+              <LegalExternalLink href={`${siteConfig.links.github}/blob/main/THIRD-PARTY-NOTICES.md`}>THIRD-PARTY-NOTICES.md</LegalExternalLink>.
             </p>
-          </section>
+          )}
+        </LegalSection>
 
-          <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)]">6. Licensing & Open Source</h2>
+        {/* 07: Warranties & Liability */}
+        <LegalSection id="warranties" number="07" title="Disclaimers & Limitation of Liability">
+          {isPlain ? (
+            <>
+              <p>
+                <strong className="font-semibold text-[var(--foreground)]">Provided &ldquo;as is&rdquo;:</strong> Atrium is free, open-source software with no guarantees or warranties. We try to keep everything reliable and safe, but we can&apos;t promise it will always work without bugs, outages, or lost browser data.
+              </p>
+              <p>
+                <strong className="font-semibold text-[var(--foreground)]">Tip:</strong> Because your data lives in your browser, use <strong>Export Backup</strong> in Settings if you don&apos;t want to lose your shortcuts and setup when switching browsers or clearing browser data.
+              </p>
+              <p>
+                <strong className="font-semibold text-[var(--foreground)]">No financial liability:</strong> As far as the law allows, Atrium&apos;s authors and contributors aren&apos;t legally liable for any damages, lost data, or interruptions caused by using (or not being able to use) Atrium. (Where local consumer laws don&apos;t allow skipping certain guarantees, those local rights still apply.)
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-mono text-sm uppercase tracking-wider text-[var(--foreground)]/90">
+                THE APPLICATION IS PROVIDED &ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE&rdquo;, WITHOUT WARRANTY OF ANY KIND.
+              </p>
+              <p>
+                To the maximum extent permitted by applicable law, the authors, contributors, and copyright holders of Atrium disclaim all warranties, express or implied, including merchantability, fitness for a particular purpose, title, and non-infringement. We do not warrant that Atrium will be uninterrupted, error-free, secure against local device compromise, or preserve browser-stored configuration indefinitely—use the built-in backup export to safeguard your preferences.
+              </p>
+              <p>
+                To the maximum extent permitted by applicable law, in no event shall the authors, contributors, or copyright holders of Atrium be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including procurement of substitute goods or services, loss of use, data, or profits, or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise), arising out of or in connection with the use of or inability to use this software, even if advised of the possibility of such damage. Some jurisdictions do not allow certain exclusions or limitations, so parts of this section may not apply to you.
+              </p>
+            </>
+          )}
+        </LegalSection>
+
+        {/* 08: Updates & Contact */}
+        <LegalSection id="updates-contact" number="08" title="Updates & Contact">
+          {isPlain ? (
             <p>
-              Atrium Tabs is licensed under the MIT License (see the project repository&apos;s <a href="https://github.com/itssljk/atrium/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">LICENSE file</a>). You are free to share, modify, and distribute the codebase, provided you preserve the original copyright notice and permission notice. The project&apos;s name, logo, and brand marks are not covered by the code license. See the <a href="https://github.com/itssljk/atrium/blob/main/TRADEMARKS.md" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">Trademarks &amp; Branding Policy</a> for details. Bundled fonts are distributed under the SIL Open Font License 1.1, and third-party libraries and services are listed with their licenses in the project&apos;s <a href="https://github.com/itssljk/atrium/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">Third-Party Notices</a>.
+              We may update Atrium&apos;s features and these Terms over time in the open-source repository. If you have questions, suggestions, or want to contribute, visit our{" "}
+              <LegalExternalLink href={siteConfig.links.github}>GitHub Repository</LegalExternalLink> or chat with us on the{" "}
+              <LegalExternalLink href={siteConfig.links.discord}>Atrium Discord</LegalExternalLink>.
             </p>
-          </section>
-
-          <section className="flex flex-col gap-2 border-t border-[var(--divider)] pt-4 mt-2">
-            <h2 className="text-base font-semibold text-[var(--foreground)]">Questions or Feedback</h2>
+          ) : (
             <p>
-              If you have any questions about these Terms of Service or want to contribute to the project development, please visit our{" "}
-              <a href={siteConfig.links.github} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline inline-flex items-center gap-0.5">
-                GitHub Repository
-              </a>{" "}
-              or join our community on{" "}
-              <a href={siteConfig.links.discord} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline inline-flex items-center gap-0.5">
-                Discord Server
-              </a>.
+              We may revise the Atrium software and these Terms from time to time; updates are published in the project repository and take effect in updated releases or hosted deployments. Questions, feedback, or contributions can be directed to our{" "}
+              <LegalExternalLink href={siteConfig.links.github}>GitHub Repository</LegalExternalLink> or the{" "}
+              <LegalExternalLink href={siteConfig.links.discord}>Atrium Discord</LegalExternalLink>.
             </p>
-          </section>
-
-        </div>
-      </main>
-
-      <footer className="w-full max-w-3xl mx-auto pt-8 pb-4 flex max-sm:flex-col max-sm:items-center max-sm:gap-3 justify-between border-t border-[var(--divider)] mt-8 select-none text-center max-sm:text-center">
-        <span className="text-[9px] tracking-[0.15em] font-light text-[var(--foreground)]/40 uppercase">
-          &copy; {new Date().getFullYear()} {siteConfig.name}
-        </span>
-        <div className="flex gap-4 text-[9px] tracking-[0.15em] font-light text-[var(--foreground)]/40 uppercase">
-          <Link href="/tos" className="text-[var(--accent)] font-normal">Terms of Service</Link>
-          <span>&middot;</span>
-          <Link href="/privacy" className="hover:text-[var(--accent)] transition-colors">Privacy Policy</Link>
-          <span>&middot;</span>
-          <Link href="/trademarks" className="hover:text-[var(--accent)] transition-colors">Trademarks</Link>
-        </div>
-      </footer>
-    </div>);
+          )}
+        </LegalSection>
+      </LegalLayout>
+    );
 }

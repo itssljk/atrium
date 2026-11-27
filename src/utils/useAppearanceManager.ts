@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { settings } from "./settings";
 import { normalizeAccent, hexToHsl } from "./accent";
 import { getActiveBackgroundAccent, DEFAULT_AUTO_ACCENT } from "./colorExtractor";
@@ -10,19 +10,20 @@ export function applyThemeAttributes() {
 export function applyAccentAttributes(accent: string, customHex?: string, autoHex?: string) {
     if (typeof document === "undefined")
         return;
-    document.documentElement.setAttribute("data-accent", accent);
-    if (accent !== "custom") {
+    const normalized = normalizeAccent(accent);
+    document.documentElement.setAttribute("data-accent", normalized);
+    if (normalized !== "custom") {
         document.documentElement.style.removeProperty("--custom-accent");
     }
     else {
-        const hex = customHex || settings.get("custom-accent", "#7ca38e");
+        const hex = customHex || settings.getValue("custom-accent");
         document.documentElement.style.setProperty("--custom-accent", hex);
     }
-    if (accent !== "auto") {
+    if (normalized !== "auto") {
         document.documentElement.style.removeProperty("--auto-accent");
     }
     else {
-        const hex = autoHex || settings.get("auto-accent-color", DEFAULT_AUTO_ACCENT.dark);
+        const hex = autoHex || settings.getValue("auto-accent-color") || DEFAULT_AUTO_ACCENT.dark;
         document.documentElement.style.setProperty("--auto-accent", hex);
     }
 }
@@ -33,6 +34,8 @@ export function applyGlowAttribute(enabled: boolean) {
 }
 const BG_SOURCE_KEYS = new Set(["bg-type", "bg-curated-url", "bg-url-link", "bg-bing-cache"]);
 export function useAppearanceManager() {
+    const mountedRef = useRef(true);
+    const autoAccentReqIdRef = useRef(0);
     const [accentColor, setAccentColorState] = useState(() => {
         if (typeof window === "undefined")
             return "sage";
@@ -41,18 +44,18 @@ export function useAppearanceManager() {
     const [customColor, setCustomColorState] = useState(() => {
         if (typeof window === "undefined")
             return "#7ca38e";
-        return settings.get("custom-accent", "#7ca38e");
+        return settings.getValue("custom-accent");
     });
     const [customHsl, setCustomHslState] = useState(() => {
         if (typeof window === "undefined")
             return { h: 147, s: 18, l: 56 };
-        const savedCustom = settings.get("custom-accent", "#7ca38e");
+        const savedCustom = settings.getValue("custom-accent");
         return hexToHsl(savedCustom);
     });
     const [autoColor, setAutoColorState] = useState(() => {
         if (typeof window === "undefined")
             return DEFAULT_AUTO_ACCENT.dark;
-        return settings.get("auto-accent-color", DEFAULT_AUTO_ACCENT.dark);
+        return settings.getValue("auto-accent-color") || DEFAULT_AUTO_ACCENT.dark;
     });
     const [glowEnabled, setGlowEnabledState] = useState(() => {
         if (typeof window === "undefined")
@@ -65,11 +68,14 @@ export function useAppearanceManager() {
         return settings.get("settings-perf") === "true";
     });
     const refreshAutoAccent = useCallback(async () => {
+        const reqId = ++autoAccentReqIdRef.current;
         try {
             const extracted = await getActiveBackgroundAccent();
+            if (!mountedRef.current || reqId !== autoAccentReqIdRef.current)
+                return;
             setAutoColorState(extracted.dark);
             settings.set("auto-accent-color", extracted.dark);
-            const currentAccent = settings.get("accent", "sage");
+            const currentAccent = normalizeAccent(settings.get("accent", "sage"));
             if (currentAccent === "auto") {
                 applyAccentAttributes("auto", undefined, extracted.dark);
             }
@@ -80,8 +86,8 @@ export function useAppearanceManager() {
     }, []);
     const syncFromSettings = useCallback(() => {
         const nextAccent = normalizeAccent(settings.get("accent", "sage"));
-        const nextCustom = settings.get("custom-accent", "#7ca38e");
-        const nextAutoDark = settings.get("auto-accent-color", DEFAULT_AUTO_ACCENT.dark);
+        const nextCustom = settings.getValue("custom-accent");
+        const nextAutoDark = settings.getValue("auto-accent-color") || DEFAULT_AUTO_ACCENT.dark;
         const nextGlow = settings.get("settings-glow") !== "false";
         const nextPerf = settings.get("settings-perf") === "true";
         setAccentColorState(nextAccent);
@@ -95,8 +101,9 @@ export function useAppearanceManager() {
         applyGlowAttribute(nextGlow);
     }, []);
     useEffect(() => {
+        mountedRef.current = true;
         syncFromSettings();
-        if (settings.get("accent") === "auto") {
+        if (normalizeAccent(settings.get("accent", "sage")) === "auto") {
             void refreshAutoAccent();
         }
         const unsubscribe = settings.subscribe((key) => {
@@ -108,21 +115,27 @@ export function useAppearanceManager() {
                 syncFromSettings();
             }
             if (BG_SOURCE_KEYS.has(key)) {
-                if (settings.get("accent") === "auto") {
+                if (normalizeAccent(settings.get("accent", "sage")) === "auto") {
                     void refreshAutoAccent();
                 }
             }
         });
-        return unsubscribe;
+        return () => {
+            mountedRef.current = false;
+            autoAccentReqIdRef.current += 1;
+            unsubscribe();
+        };
     }, [syncFromSettings, refreshAutoAccent]);
     const setAccent = useCallback((newAccent: string) => {
-        setAccentColorState(newAccent);
-        settings.set("accent", newAccent);
-        if (newAccent === "auto") {
+        const normalized = normalizeAccent(newAccent);
+        setAccentColorState(normalized);
+        settings.set("accent", normalized);
+        if (normalized === "auto") {
             void refreshAutoAccent();
         }
         else {
-            applyAccentAttributes(newAccent);
+            autoAccentReqIdRef.current += 1;
+            applyAccentAttributes(normalized);
         }
     }, [refreshAutoAccent]);
     const saveCustomColor = useCallback((hex: string, hsl: {
@@ -130,6 +143,7 @@ export function useAppearanceManager() {
         s: number;
         l: number;
     }) => {
+        autoAccentReqIdRef.current += 1;
         setCustomColorState(hex);
         setCustomHslState(hsl);
         setAccentColorState("custom");

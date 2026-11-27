@@ -1,6 +1,6 @@
 {
-  "name": "atrium-tabs",
-  "version": "1.0.0",
+  "name": "atrium",
+  "version": "1.5.6",
   "license": "MIT",
   "private": true,
   "type": "module",

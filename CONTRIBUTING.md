@@ -1,6 +1,6 @@
-# Contributing to Atrium Tabs
+# Contributing to Atrium
 
-Thank you for considering a contribution! Atrium Tabs is a browser start page
+Thank you for considering a contribution! Atrium is a browser start page
 that stores settings in the browser and makes direct requests to third-party
 services for some optional features. We welcome bug reports, features,
 documentation, and design improvements.
@@ -37,7 +37,7 @@ npm run build     # Production build
 
 - No project-owned application API, user accounts, or analytics are part of this app; optional features may contact third-party services directly from the browser.
 - Follow [`DESIGN.md`](./DESIGN.md) as the intended visual direction. It is a forward-looking guide; update it when design decisions or shipped behavior change.
-- Document new external requests and the data they receive in `THIRD-PARTY-NOTICES.md` and the Privacy Policy (`src/pages/PrivacyPage.tsx`); update extension host permissions when needed.
+- Document new external requests and the data they receive in `THIRD-PARTY-NOTICES.md` and the Privacy Policy (`src/pages/PrivacyPage.tsx`, in both Full Policy and Plain English views); update extension host permissions when needed.
 - No new runtime dependencies without discussion; keep the bundle lean.
 - Accessibility matters: keyboard navigation, focus states, and readable contrast are requirements, not nice-to-haves. Do not describe contrast as APCA-verified unless it has been measured.
 
@@ -53,7 +53,7 @@ to submit your contributions under those terms.
 
 - Bugs and feature requests: [GitHub Issues](https://github.com/itssljk/atrium/issues)
 - **Security vulnerabilities: do NOT open a public issue.** See [SECURITY.md](./SECURITY.md)
-- Community questions: the [Atrium Tabs Discord](https://discord.gg/Kfn4V2nF3N)
+- Community questions: the [Atrium Discord](https://discord.gg/Kfn4V2nF3N)
 
 Please be kind and constructive in all interactions. Everyone is expected to
 follow our [Code of Conduct](./CODE_OF_CONDUCT.md).

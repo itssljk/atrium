@@ -4,6 +4,7 @@ import { settings } from "@/utils/settings";
 import { getGreetingPool } from "@/config/greetings";
 import { getLiveQuote, type LiveQuoteResult } from "@/utils/quotes";
 import type { GreetingGradientStart, GreetingMode } from "@/utils/settingsSchema";
+
 export default function Greeting() {
     const [enabled, setEnabled] = useState<boolean>(() => {
         if (typeof window === "undefined")
@@ -25,12 +26,14 @@ export default function Greeting() {
             return 30;
         return settings.getValue("greeting-gradient-stop");
     });
+
     const gradientAngles: Record<GreetingGradientStart, string> = {
         left: "90deg",
         right: "270deg",
         top: "180deg",
         bottom: "0deg",
     };
+
     const [salutation, setSalutation] = useState<string>("");
     const [subtext, setSubtext] = useState<string>("");
     const [fallbackPool, setFallbackPool] = useState<string[]>([]);
@@ -39,9 +42,23 @@ export default function Greeting() {
     const [liveQuote, setLiveQuote] = useState<LiveQuoteResult | null>(null);
     const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
     const currentIndexRef = useRef<number>(0);
+    const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const updateSeqRef = useRef<number>(0);
+    const mountedRef = useRef<boolean>(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            if (transitionTimerRef.current)
+                clearTimeout(transitionTimerRef.current);
+        };
+    }, []);
+
     const updateGreeting = useCallback((overrideMode?: GreetingMode) => {
         if (settings.get("settings-greeting") === "false")
             return;
+        const seq = ++updateSeqRef.current;
         const mode = overrideMode ?? ((settings.get("settings-greeting-mode") || "both") as GreetingMode);
         const now = new Date();
         const user = settings.get("username");
@@ -61,7 +78,11 @@ export default function Greeting() {
             setLiveQuote(null);
         }
         if (mode !== "greeting") {
-            getLiveQuote().then((quoteRes) => {
+            void getLiveQuote().then((quoteRes) => {
+                if (!mountedRef.current || updateSeqRef.current !== seq)
+                    return;
+                if (settings.get("settings-greeting") === "false")
+                    return;
                 if (quoteRes?.formatted) {
                     setLiveQuote(quoteRes);
                     setSubtext(quoteRes.formatted);
@@ -70,13 +91,14 @@ export default function Greeting() {
             });
         }
     }, []);
+
     useEffect(() => {
         if (settings.get("settings-greeting") !== "false") {
             updateGreeting();
         }
         const unsubscribe = settings.subscribe((key) => {
             if (key === "username") {
-                updateGreeting();
+                setUsername(settings.get("username"));
             }
             if (key === "settings-greeting") {
                 const isEnabled = settings.get("settings-greeting") !== "false";
@@ -101,11 +123,16 @@ export default function Greeting() {
             unsubscribe();
         };
     }, [updateGreeting]);
+
     const handleNextSubtext = () => {
         if (isLiveQuote || fallbackPool.length <= 1)
             return;
         setIsTransitioning(true);
-        setTimeout(() => {
+        if (transitionTimerRef.current)
+            clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = setTimeout(() => {
+            if (!mountedRef.current)
+                return;
             let nextIdx = (currentIndexRef.current + 1) % fallbackPool.length;
             if (fallbackPool[nextIdx] === subtext && fallbackPool.length > 1) {
                 nextIdx = (nextIdx + 1) % fallbackPool.length;
@@ -116,6 +143,7 @@ export default function Greeting() {
             setIsTransitioning(false);
         }, 180);
     };
+
     if (!enabled)
         return null;
     if (greetingMode !== "quote" && !salutation) {
@@ -124,7 +152,9 @@ export default function Greeting() {
     if (greetingMode === "quote" && !subtext) {
         return <div className="h-[24px] sm:h-[28px]"/>;
     }
+
     const canCycle = !isLiveQuote && fallbackPool.length > 1;
+    const trimmedUsername = username.trim();
     return (<div className="flex flex-col items-center text-center select-none animate-fade-in-up">
       {greetingMode !== "quote" && (<div className="flex items-baseline justify-center gap-0.5 sm:gap-1">
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight greeting-gradient" style={{
@@ -132,7 +162,7 @@ export default function Greeting() {
                 "--greeting-gradient-stop": `${gradientStop}%`,
             } as React.CSSProperties}>
             {salutation}
-            {username ? `, ${username}` : ""}
+            {trimmedUsername ? `, ${trimmedUsername}` : ""}
           </h1>
           <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[var(--accent)] inline-block align-middle translate-y-[-2px] sm:translate-y-[-4px] transition-transform duration-300 hover:scale-125 cursor-default"/>
         </div>)}

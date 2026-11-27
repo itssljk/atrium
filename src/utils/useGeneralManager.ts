@@ -2,9 +2,12 @@ import { useState, useCallback, useEffect } from "react";
 import { settings } from "./settings";
 import { getManualLocation, setManualLocation, type ManualLocation } from "./weather";
 import type { GreetingGradientStart, GreetingMode, MailService, MailStyle, MailLabelMode } from "./settingsSchema";
+import { sanitizeUrl } from "./url";
+
 export type TempUnit = "celsius" | "fahrenheit";
 export type WeatherMode = "auto" | "manual";
 export type { GreetingMode, MailService, MailStyle, MailLabelMode };
+
 export const MAIL_PROVIDERS: Record<Exclude<MailService, "custom">, {
     name: string;
     url: string;
@@ -16,23 +19,23 @@ export const MAIL_PROVIDERS: Record<Exclude<MailService, "custom">, {
     icloud: { name: "iCloud", url: "https://www.icloud.com/mail" },
     fastmail: { name: "Fastmail", url: "https://app.fastmail.com" },
 };
+
 export function getMailUrl(service: MailService, customUrl: string): string {
     if (service === "custom") {
         const trimmed = customUrl.trim();
         if (!trimmed)
             return "https://mail.google.com";
-        if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("mailto:")) {
-            return "https://" + trimmed;
-        }
-        return trimmed;
+        return sanitizeUrl(trimmed, { allowMailto: true, defaultHttps: true }) ?? "https://mail.google.com";
     }
     return MAIL_PROVIDERS[service]?.url || "https://mail.google.com";
 }
+
 export function getMailName(service: MailService): string {
     if (service === "custom")
         return "Custom Mail";
     return MAIL_PROVIDERS[service]?.name || "Mail";
 }
+
 export function useGeneralManager() {
     const [username, setUsernameState] = useState(() => {
         if (typeof window === "undefined")
@@ -115,6 +118,7 @@ export function useGeneralManager() {
         return settings.getValue("settings-sync");
     });
     const isSyncAvailable = typeof window !== "undefined" ? settings.isSyncAvailable() : false;
+
     useEffect(() => {
         const handleUpdate = (key: string) => {
             switch (key) {
@@ -170,6 +174,7 @@ export function useGeneralManager() {
         };
         return settings.subscribe(handleUpdate);
     }, []);
+
     const setUsername = useCallback((val: string) => {
         setUsernameState(val);
         settings.set("username", val);
@@ -187,8 +192,9 @@ export function useGeneralManager() {
         settings.set("greeting-gradient-start", val);
     }, []);
     const setGreetingGradientStop = useCallback((val: number) => {
-        setGreetingGradientStopState(val);
-        settings.set("greeting-gradient-stop", String(val));
+        const clamped = Math.max(0, Math.min(85, Math.round(val)));
+        setGreetingGradientStopState(clamped);
+        settings.set("greeting-gradient-stop", String(clamped));
     }, []);
     const setShowWeather = useCallback((val: boolean) => {
         setShowWeatherState(val);
@@ -242,6 +248,7 @@ export function useGeneralManager() {
             void settings.syncAllToRemote();
         }
     }, []);
+
     return {
         username,
         setUsername,

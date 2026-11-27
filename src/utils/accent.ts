@@ -22,6 +22,9 @@ export function hexToHsl(hex: string): {
     l: number;
 } {
     const clean = hex.trim().replace(/^#/, "");
+    if (!/^[0-9a-fA-F]+$/.test(clean)) {
+        return { h: 0, s: 0, l: 0 };
+    }
     let r = 0, g = 0, b = 0;
     if (clean.length === 3) {
         r = parseInt(clean[0] + clean[0], 16);
@@ -65,14 +68,16 @@ export function hexToHsl(hex: string): {
     };
 }
 export function hslToHex(h: number, s: number, l: number): string {
-    s /= 100;
-    l /= 100;
-    const k = (n: number) => (n + h / 30) % 12;
-    const a = s * Math.min(l, 1 - l);
+    const normH = ((h % 360) + 360) % 360;
+    const normS = Math.max(0, Math.min(100, s)) / 100;
+    const normL = Math.max(0, Math.min(100, l)) / 100;
+    const k = (n: number) => (n + normH / 30) % 12;
+    const a = normS * Math.min(normL, 1 - normL);
     const f = (n: number) => {
         const k_n = k(n);
-        const color = l - a * Math.max(Math.min(k_n - 3, 9 - k_n, 1), -1);
-        return Math.round(255 * color).toString(16).padStart(2, "0");
+        const color = normL - a * Math.max(Math.min(k_n - 3, 9 - k_n, 1), -1);
+        const channel = Math.max(0, Math.min(255, Math.round(255 * color)));
+        return channel.toString(16).padStart(2, "0");
     };
     return `#${f(0)}${f(8)}${f(4)}`;
 }

@@ -50,10 +50,15 @@ describe("accent utilities", () => {
         it("handles invalid hex by returning zeroed hsl", () => {
             expect(hexToHsl("invalid")).toEqual({ h: 0, s: 0, l: 0 });
             expect(hexToHsl("")).toEqual({ h: 0, s: 0, l: 0 });
+            expect(hexToHsl("#zzzzzz")).toEqual({ h: 0, s: 0, l: 0 });
+            expect(hexToHsl("#12g")).toEqual({ h: 0, s: 0, l: 0 });
         });
-        it("converts hsl back to valid hex", () => {
+        it("converts hsl back to valid hex and clamps out-of-range inputs", () => {
             const hex = hslToHex(147, 18, 56);
             expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+            expect(hslToHex(-60, 120, 50)).toMatch(/^#[0-9a-f]{6}$/);
+            expect(hslToHex(720, -10, 150)).toBe("#ffffff");
+            expect(hslToHex(0, 50, -20)).toBe("#000000");
         });
     });
 });

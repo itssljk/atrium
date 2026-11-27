@@ -1,6 +1,6 @@
 export const siteConfig = {
-    name: "Atrium Tabs",
-    version: "1.0.0",
+    name: "Atrium",
+    version: "1.5.6",
     description: "A clean, minimal, and ambient-themed dark browser start page.",
     url: "https://github.com/itssljk/atrium",
     links: {

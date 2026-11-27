@@ -4,7 +4,7 @@
 
 This document defines the intended visual direction and design constraints for Atrium. It is a forward-looking guide, not a claim that every listed rule is already implemented or audited. When implementation differs, treat the relevant section as a target for future work and update the guide when the product direction changes. This document is tracked with the project so contributors can consult the same guidance.
 
-**The product’s short name is Atrium.** Use “Atrium” in interface copy where a short product reference fits; use the full project name “Atrium Tabs” in legal, repository, extension-store, and other contexts where the listed name is required. Avoid abbreviations and decorative taglines. See [TRADEMARKS.md](./TRADEMARKS.md) for branding guidance.
+**The product name is Atrium.** Use “Atrium” consistently across interface copy, legal pages, repository documentation, and extension-store listings. Avoid legacy “Atrium Tabs” naming, abbreviations, and decorative taglines. See [TRADEMARKS.md](./TRADEMARKS.md) for branding guidance.
 
 ---
 
@@ -52,6 +52,10 @@ All colors are CSS variables — components must use `var(--token)` / Tailwind a
 | `--glass-border` | `rgba(255,255,255,.06)` | Hairline edge |
 | `--glass-border-focus` | accent @ 40% | Dynamic accent ring |
 | `--divider` | `rgba(255,255,255,.09)` | Hairline group divider |
+| `--sheet-bg` | `rgba(10,11,20,.86)` | Adaptive frosted obsidian sheet (desktop fine-pointer) |
+| `--sheet-bg-solid` | `#0a0b14` | Matte obsidian sheet (mobile, coarse-pointer, Low Motion) |
+| `--sheet-border` | `rgba(255,255,255,.08)` | Sheet outer hairline |
+| `--sheet-hover` | `rgba(255,255,255,.04)` | Flush row hover tint |
 | `--solid-bg` | `#0e0f1a` | High-contrast opaque solid card |
 | `--solid-bg-dropdown` | `#121324` | Solid dropdown menu surface |
 | `--solid-border` | `rgba(255,255,255,.08)` | Solid surface edge |
@@ -157,8 +161,8 @@ A **hairline divider** (`w-[1px] h-4.5 bg-[var(--divider)]` vertical, or `border
 
 ### The glass rules
 
-1. **Glass only over content.** Search bar, control pill, settings drawer, dropdowns/popovers, modals. Never glass a card sitting on an empty flat background just for looks.
-2. **Blur is fixed and modest:** inputs `20px`, dropdowns `24px`, drawer `30px`. No gold-plating beyond 30px.
+1. **Glass only over content.** Search bar, control pill, settings sheet (desktop fine-pointer), dropdowns/popovers, modals. Never glass a card sitting on an empty flat background just for looks, and never stack nested `backdrop-filter` layers inside a blurred sheet.
+2. **Blur is fixed and modest:** settings sheet `18px` (single-pass on fine-pointer desktop; matte `#0a0b14` on mobile, coarse-pointer, and Low Motion), inputs `20px`, dropdowns `24px`. Never animate `backdrop-filter`.
 3. **Borders are hairlines, always:** `rgba(255,255,255,.06)` dark / `rgba(44,37,32,.12)` light — deliberately barely-there. Never a flat 1px gray.
 4. **One elevation level at a time.** Surface hierarchy: flat → tinted (`bg-[var(--foreground)]/5`) → glass. A glass panel may contain flat rows; a flat card may not contain glass.
 5. **Shadows are three-stop, tinted, soft** (`--glass-shadow`): a tight contact shadow, a mid ambient shadow, and a long low-elevation shadow. Accent-tinted glow (`--accent-glow`) is reserved for focus and hover on interactive elements, and one instance at a time.
@@ -181,14 +185,16 @@ When a custom background is active (`data-bg-custom="true"`): greeting/text/weat
 A whisper-state customization trigger in the bottom-right corner. **Idle:** a lone pencil glyph (`text-[var(--foreground)]/45`, no background, no border) that reads as part of the canvas, inside a `px-2.5 py-2.5` (34px) hit area. **Hover / focus:** all feedback lives in the glyph — the pencil brightens to the accent, grows (`scale-125`), and tilts 12° within a larger whisper-tint circle (`hover:bg-[var(--foreground)]/4` at the same 34px padding). The control never changes shape and never reveals a label; `focus-visible` gets the accent ring. No native `title` tooltip — the accessible name comes from `aria-label` only. **Touch:** `pointer-coarse` keeps a faint tinted pill (`bg-[var(--foreground)]/4`, hairline border, blur, pencil at `/55`) at all times so the trigger still reads as tappable. Clicking opens the Preferences Drawer. The accent palette selector lives at the top of the drawer overview alongside auto-extraction and custom color toggles.
 
 ### 6.2 Settings drawer
-Right-side sheet, `w-full sm:w-[380px]`, glass blur 30px, hairline left border, translate-x slide with expo curve. Sections are **rows separated by hairlines** (`border-b border-[var(--divider)]` or `h-[1px] bg-[var(--divider)]`), not boxed cards. Each row: 13px label + 11px muted description + control (toggle/segmented pill). Staggered entrance: rows slide in ~50–250ms delays. Seven-step rule: whatever you add to the drawer, keep the row anatomy identical.
+Adaptive obsidian sheet (`.settings-sheet`): flush right-side sheet (`sm:w-[400px]`, hairline left border, translate-x slide with expo curve) on desktop so the live start-page preview remains visible, and a bottom-anchored sheet (`h-[92dvh]`, rounded top corners, swipe-down-to-dismiss grab handle) on `max-sm:` phones. **Adaptive surface:** matte `#0a0b14` (`--sheet-bg-solid`, zero `backdrop-filter`) on mobile, coarse-pointer devices, and Low Motion mode (`data-perf="true"`), stepping up to single-pass translucent frosted obsidian (`rgba(10,11,20,0.86)` + `blur(18px)`) on capable fine-pointer desktop displays. Scrim transitions opacity only (no animated blur).
 
-**Smart settings search** (`SettingsSearch`) sits pinned at the top of the main overview: a quiet pill input (`38px`, tinted, accent focus) with a 2-char threshold. Typing replaces the overview with ranked results — every setting is a catalog entry (label + keywords/aliases + group), matched label-first with whole-word/prefix/substring tiers and typo-tolerant subsequence on labels only (keyword lists are concatenated and would otherwise manufacture phantom matches). Rows reuse the drawer's icon-tile anatomy, carry `GROUP · description` micro-copy and the live current value on the right, and rank by relevance, not pane order. Picking a result either slides to that pane and deep-reveals the target row (accent `setting-flash` outline, expo scroll) or flashes the matching block on the overview; ↑/↓/Enter drive the list, Esc clears the query before closing. Low Motion mode kills the flash via the global perf switch.
+Sections are **flush edge-to-edge rows separated by hairlines** (`divide-y divide-[var(--divider)] border-y border-[var(--divider)]`) via shared primitives (`SettingsSection`, `SettingsRow`, `SettingsNavRow`, `SettingsSwitch`, `SettingsSegmented`, `SettingsSlider`), replacing nested card-in-card chrome. Each row: 13px medium label + 12px muted description + right-aligned control, minimum 52px row height. All six category sub-panes (`Appearance`, `Wallpaper`, `Search`, `Shortcuts`, `General & Widgets`, `Data & About`) are code-split via `React.lazy` and prefetched on pointer hover/focus.
+
+**Smart settings search** (`SettingsSearch`) sits pinned at the top of the main overview: a flush input (`h-11 sm:h-9`, 16px on mobile to prevent iOS auto-zoom, accent focus) with a 2-char threshold and memoized catalog indexing (skipped while idle). Typing replaces the overview with ranked hairline rows — matched label-first with whole-word/prefix/substring tiers and typo-tolerant subsequence on labels only. Picking a result slides to the target pane and deep-reveals the setting row (accent `setting-flash` outline, expo scroll, observing lazy mount if needed) or flashes the matching block on the overview; ↑/↓/Enter drive the list, Esc clears the query before closing. Low Motion mode kills the flash via the global perf switch.
 
 ### 6.3 Search bar & engine picker
 The signature interaction. The search field supports user-selectable materials: **Glassy** (`glass-input`, translucent frosted glass with 20px blur and a search-local dark backing) or **Solid** (`solid-input`, fully opaque `#0e0f1a` card with soft elevation and zero background bleed-through for maximum legibility over photography). Both styles support custom corner shapes (pill, rounded, sharp) and **Color Customization**: **Default** (theme neutral obsidian/paper), **Theme Accent** (dynamically adapts to active accent hue), **Curated Presets** (Sage, Violet, Amber, Rose, Cyan), or **Custom Hex Color** (tinted with smooth sRGB color-mix; do not claim APCA contrast is guaranteed unless it has been measured for the rendered color and background). Search focus pairs a light outline with a dark outer edge so one edge contrasts with either wallpaper tone. The input retains an accent hairline and optional accent glow. Suggestions use foreground text and mark the active row with a light leading edge and an accent tint. The matching glass or solid dropdown supports keyboard input (↑/↓/Enter/Esc) and a 250ms debounce.
 
-Engine switching: clicking the search engine icon button directly opens the dedicated **Search Settings slideout drawer** (`openSettingsDrawer("search")`), displaying curated search providers alongside their privacy profiles, bangs support, and custom engine management without awkward popup overflow.
+Engine switching: clicking the search engine icon button opens a compact, anchored **quick engine selector popover** (`role="listbox"`) that inherits the search bar's active material (`glass-dropdown` / `solid-dropdown`), tint, and corner radius — or drops to a bottom-anchored sheet on `max-sm:` mobile — instead of sliding out the Preferences drawer. Picking an engine updates the provider immediately and returns focus to the search input; keyboard navigation supports ↑/↓/Home/End/Enter/Esc, and a single hairline `"Manage engines…"` action at the bottom opens the Search preferences pane (`openSettingsDrawer("search")`). Inside Search preferences (`SearchPane`), providers and custom engines live in one unified flush hairline list showing each engine's privacy posture alongside inline edit, reorder, and delete controls.
 
 ### 6.4 Quicklinks
 Unified, tactile shortcut archetypes designed for daily productivity and clean aesthetics:
@@ -201,10 +207,10 @@ All styles support user-configurable corner geometry (**Pill**, **Rounded**, **S
 A quiet text pill (13px, `font-light`, `text-[var(--foreground)]/50`, thin 1.5px-stroke icons) — it *whispers* until interacted with. Hovering reveals the glass forecast popover (hourly strip + today/tomorrow) with `animate-suggest-in`. No weather = a subdued "Show Weather" ghost affordance — never an empty dead corner.
 
 ### 6.6 Modals
-Center-scaled glass panel (`animate-scale-up` pop, `scaleUp` 0.95→1) with a `bg-black/65 backdrop-blur-md` scrim. Title 16px, form fields follow the input anatomy (38px height inputs, `rounded-lg`, accent focus). Destructive actions are rose-text buttons on rose-tinted chips; primary actions are accent-filled with a hover glow.
+Adaptive obsidian modal (`.settings-modal-surface` via `SettingsModal`): bottom-anchored sheet on mobile (`max-sm:`) and centered panel (`animate-scale-up` pop, `scaleUp` 0.95→1) on desktop, paired with a pure opacity-only `bg-black/65` scrim (never animating `backdrop-filter`). Title 15px, form fields follow the input anatomy (`h-11 sm:h-9`, 16px on mobile / 13px on desktop, `rounded-lg`, accent focus). Destructive actions are rose-text buttons on rose-tinted chips; primary actions are accent-filled with a hover glow.
 
 ### 6.7 Preferences drawer
-Settings are presented in the right-side Preferences Drawer, with overview and category panes rather than a separate settings page. Follow the drawer and row patterns in §6.2; preserve keyboard navigation, responsive full-width mobile presentation, and the existing focus behavior.
+Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`), with an overview and six streamlined category panes (`Appearance` [unifying Accent, Motion/Effects, and Search Bar styling; legacy `"layout"` deep links alias here], `Wallpaper`, `Search`, `Shortcuts`, `General & Widgets`, `Data & About`) rather than a separate settings page. Follow the adaptive sheet and flush hairline row patterns in §6.2; preserve keyboard navigation, focus trapping, `inert` scoping, and responsive mobile bottom-sheet presentation.
 
 ---
 
@@ -274,9 +280,9 @@ Settings are presented in the right-side Preferences Drawer, with overview and c
 - **Pointer-coarse mode is a product mode, not an afterthought.** Hover-only affordances (edit pencils, tooltips, hover glows) must have an always-visible or tap-reachable equivalent on touch; the globals.css `@media (pointer: coarse)` block kills sticky hover transforms and tap-flash globally.
 - **Touch target goal: 44px minimum.** New suggestion rows, drawer rows, and icon-only controls should target ~44px on `max-sm:` breakpoints; audit existing controls against this goal.
 - **Mobile input goal: 16px.** New form fields should be ≥16px on mobile to avoid iOS focus zoom; audit existing inputs against this goal.
-- **Full-bleed surfaces on phones.** The preferences drawer is full-width with a top hairline on `max-sm:` (sheet, not side panel); the search suggestions and weather forecast drop as bottom-anchored cards pinned above the home indicator instead of floating dropdowns.
+- **Bottom-sheet ergonomics on phones.** The preferences drawer presents as a full-width `92dvh` matte obsidian bottom sheet (`rounded-t-2xl`, top hairline, drag-to-dismiss handle) on `max-sm:` so controls stay thumb-reachable with zero GPU blur overhead; search suggestions and weather forecast drop as bottom-anchored cards pinned above the home indicator instead of floating dropdowns.
 - **Breakpoint vocabulary:** `max-sm:` (phones) tightens, `sm:` keeps the spec'd desktop values. Greeting drops from `pt-[18vh]` to `pt-[12vh]` so search stays thumb-reachable.
 
 ## Status
 
-This is a forward-looking design guide for the v1.0.0 product direction, not a complete implementation audit. Some details are aspirational and should be reconciled with shipped UI as that UI is revised. Known review areas include small dense labels, mobile hit areas and input sizes, APCA measurement, and legacy animation loops. Fonts are self-hosted; online features and third-party requests are documented in the Privacy Policy and `THIRD-PARTY-NOTICES.md`.
+This is a forward-looking design guide for the v1.5.5 product direction, not a complete implementation audit. Some details are aspirational and should be reconciled with shipped UI as that UI is revised. Known review areas include small dense labels, mobile hit areas and input sizes, APCA measurement, and legacy animation loops. Fonts are self-hosted; online features and third-party requests are documented in the Privacy Policy and `THIRD-PARTY-NOTICES.md`.

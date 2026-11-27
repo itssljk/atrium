@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_AUTO_ACCENT, getActiveBackgroundAccent } from "./colorExtractor";
+import { DEFAULT_AUTO_ACCENT, DEFAULT_BRIGHTNESS, analyzeImageBrightness, getActiveBackgroundAccent } from "./colorExtractor";
 import { settings } from "./settings";
 describe("colorExtractor utilities", () => {
     it("defines default auto accent as sage", () => {
@@ -16,5 +16,24 @@ describe("colorExtractor utilities", () => {
         settings.set("bg-type", "default");
         const accent = await getActiveBackgroundAccent();
         expect(accent.dark).toBe(DEFAULT_AUTO_ACCENT.dark);
+    });
+    it("does not misidentify arbitrary URLs containing curated ID substrings", async () => {
+        const originalImage = globalThis.Image;
+        class FailingImage {
+            crossOrigin = "";
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            set src(_value: string) {
+                queueMicrotask(() => this.onerror?.());
+            }
+        }
+        globalThis.Image = FailingImage as unknown as typeof Image;
+        try {
+            const brightness = await analyzeImageBrightness("https://example.com/photos/forest-wallpaper.jpg");
+            expect(brightness).toEqual(DEFAULT_BRIGHTNESS);
+        }
+        finally {
+            globalThis.Image = originalImage;
+        }
     });
 });

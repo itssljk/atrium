@@ -10,6 +10,7 @@ describe("pre-paint motion settings", () => {
         document.documentElement.removeAttribute("data-perf");
         document.documentElement.removeAttribute("data-theme");
         document.documentElement.removeAttribute("data-accent");
+        document.documentElement.removeAttribute("data-glow");
     });
 
     it.each([
@@ -38,5 +39,13 @@ describe("pre-paint motion settings", () => {
         localStorage.setItem("atrium-settings-perf", "false");
         runBootScript({ localStorage }, document);
         expect(document.documentElement.dataset.perf).toBe("false");
+    });
+
+    it("applies data-glow and maps removed legacy slate accent to sage before paint", () => {
+        localStorage.setItem("slate-settings-glow", "false");
+        localStorage.setItem("slate-accent", "slate");
+        runBootScript({ localStorage }, document);
+        expect(document.documentElement.dataset.glow).toBe("false");
+        expect(document.documentElement.dataset.accent).toBe("sage");
     });
 });

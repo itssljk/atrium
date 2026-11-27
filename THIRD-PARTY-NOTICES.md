@@ -1,12 +1,13 @@
 # Third-Party Notices
 
-Atrium Tabs incorporates and relies on third-party software, fonts, and
-services. This file lists known third-party software, services, and attributions
-used by the app. The services below are not an exhaustive list of every possible
-request: user-configured search engines, shortcuts, and image URLs may contact
-hosts chosen by the user. Mail-provider pages open only when the shortcut is
-activated. Requests are made by the browser; the
-project does not operate an application API for these features.
+Atrium incorporates and relies on third-party software, fonts, and services.
+This file lists known third-party software, services, and attributions used by
+the app. The services below are not an exhaustive list of every possible network
+request: user-configured search engines, `!bang` targets, quicklink shortcuts,
+custom mail URLs, and pasted wallpaper image URLs may contact hosts chosen by
+the user. Mail-provider pages and quicklinks open only when you click them.
+Requests are made directly by your browser; Atrium does not operate an
+application API or proxy server for these features.
 
 ## Bundled Fonts (SIL Open Font License 1.1)
 
@@ -21,6 +22,14 @@ shipped alongside the font files in `public/fonts/`:
   © 2024 The Geist Project Authors, https://github.com/vercel/geist-font
   License: `public/fonts/geist-mono-latin-OFL.txt`
 
+## Bundled Artwork
+
+- **ASCII Art Wallpapers** (`public/wallpapers/ascii/*.jpg`, `public/wallpapers/ascii/thumbs/*.jpg`)
+  40 atmospheric and nocturnal ASCII-art wallpapers created by **Alim Joldaspayev** (`@alimdesigner_`).
+  Website: https://alimdesigner.com
+  X: https://x.com/alimdesigner_
+  Credited in `src/utils/backgrounds.ts`, the Wallpaper Gallery UI (`BackgroundPane`), and the in-app wallpaper credit overlay (`BackgroundOverlay`).
+
 ## Libraries (npm, MIT unless noted)
 
 - **React / React DOM** (Meta Platforms, Inc. and contributors, MIT)
@@ -28,11 +37,12 @@ shipped alongside the font files in `public/fonts/`:
 - **clsx** (Luke Edwards, MIT)
 - **tailwind-merge** (Dylann Basham, MIT)
 - **Vite** (Evan You and Vite Contributors, MIT)
-- **Tailwind CSS v4** (Tailwind Labs, Inc., MIT)
-- **TypeScript** (Microsoft Corporation, Apache-2.0)
-- **Vitest / @vitest ecosystem tooling** (Vitest contributors, MIT)
 - **@vitejs/plugin-react** (Vite contributors, MIT)
-- **jsdom, @testing-library/jest-dom** (respective contributors, MIT)
+- **Tailwind CSS v4 / @tailwindcss/vite** (Tailwind Labs, Inc., MIT)
+- **TypeScript** (Microsoft Corporation, Apache-2.0)
+- **adm-zip** (cthackers and contributors, MIT; build/packaging script only)
+- **Vitest / @vitest ecosystem tooling** (Vitest contributors, MIT; test only)
+- **jsdom, @testing-library/jest-dom** (respective contributors, MIT; test only)
 
 Dependency names and versions can be inspected with `npm ls --all` after
 installation. That command does not include license texts; consult each
@@ -50,7 +60,7 @@ package's license and include required notices when redistributing.
   search and reverse geocoding; may receive the typed city query or coordinates
   and browser language. Data © OpenStreetMap contributors, ODbL:
   https://www.openstreetmap.org/copyright
-- **ZenQuotes** (zenquotes.io): inspirational quotes (browser extension
+- **ZenQuotes** (`zenquotes.io`): inspirational quotes (browser extension
   build only). ZenQuotes requests that the API be attributed; attribution:
   quotes provided by https://zenquotes.io/
 - **Mail providers** (Gmail, Outlook, Yahoo, Proton Mail, iCloud, Fastmail, or a
@@ -61,27 +71,31 @@ package's license and include required notices when redistributing.
 - **Search Suggestions** (`suggestqueries.google.com`, `duckduckgo.com`,
   `search.brave.com`): live autocomplete when supported; partial query text is
   sent to the selected provider's suggestion endpoint.
-- **Picsum** (picsum.photos): sample background photo gallery. Photos are
+- **Search Engines & Built-in Bangs**: submitting a search navigates to your
+  selected search provider (Google, DuckDuckGo, Brave Search, Ecosia,
+  Startpage, or a custom engine) or a built-in/custom `!bang` destination.
+- **Picsum** (`picsum.photos`): sample background photo gallery. Photos are
   sourced by Picsum from Unsplash under the Unsplash License.
-- **Unsplash** (images.unsplash.com): curated background photography, used
+- **Unsplash** (`images.unsplash.com`): curated background photography, used
   under the Unsplash License (https://unsplash.com/license); photographers
   are credited in `src/utils/backgrounds.ts` and via their profile links in
-  the app.
+  the app (including `utm_source=atrium&utm_medium=referral`).
 - **Bing** (`www.bing.com`) and **Bing Biturl** (`bing.biturl.top`): Bing
   Daily Wallpaper metadata; the app may use Bing Biturl as a fallback. The
   selected image is loaded from the URL returned by the metadata service.
   Imagery remains © Microsoft and the respective image owners; see the source
   service's terms for permitted use.
-- **Search engines and user-provided URLs**: search queries are submitted to
-  the selected provider (including any custom engine). User-configured shortcut
-  and background-image URLs also cause requests to their configured hosts.
-  Mail-provider pages are opened only when the mail shortcut is activated.
-  Providers receive requests directly from the browser and apply their own
-  terms and privacy policies.
+- **Browser Sync Storage** (e.g., Firefox Sync): optional settings sync in
+  supported extension builds stores selected preference keys in your browser's
+  sync storage under your browser vendor's terms.
+- **User-provided URLs**: custom search engines, custom `!bangs`, custom
+  quicklinks, custom mail URLs, and pasted wallpaper image URLs cause browser
+  requests directly to their configured hosts under those hosts' own terms and
+  privacy policies.
 
 ## Trademarks
 
 All product names, logos, brands, and trademarks referenced above are the
-property of their respective owners. Their use by Atrium Tabs is for
-identification and interoperability purposes only and does not imply
-affiliation with or endorsement by them.
+property of their respective owners. Their use by Atrium is for identification
+and interoperability purposes only and does not imply affiliation with or
+endorsement by them.

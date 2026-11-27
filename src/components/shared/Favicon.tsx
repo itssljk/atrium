@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getDomain, type Quicklink } from "@/utils/quicklinks";
+
 interface FaviconProps {
     link: Quicklink;
     size?: "xs" | "sm" | "md" | "lg";
 }
+
 export default function Favicon({ link, size = "md" }: FaviconProps) {
     const [error, setError] = useState(false);
     const domain = getDomain(link.url);
+    useEffect(() => {
+        setError(false);
+    }, [domain]);
     const containerClass = size === "xs"
         ? "w-5 h-5 text-[10px] font-bold"
         : size === "sm"
@@ -36,5 +41,5 @@ export default function Favicon({ link, size = "md" }: FaviconProps) {
         {link.title.charAt(0).toUpperCase()}
       </div>);
     }
-    return (<img src={`https://www.google.com/s2/favicons?sz=64&domain=${domain}`} alt="" loading="lazy" decoding="async" width={32} height={32} onError={() => setError(true)} className={`${imgClass} object-contain rounded-sm filter dark:brightness-95 select-none pointer-events-none transition-transform duration-300 shrink-0`}/>);
+    return (<img src={`https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`} alt="" loading="lazy" decoding="async" width={32} height={32} onError={() => setError(true)} className={`${imgClass} object-contain rounded-sm filter dark:brightness-95 select-none pointer-events-none transition-transform duration-300 shrink-0`}/>);
 }

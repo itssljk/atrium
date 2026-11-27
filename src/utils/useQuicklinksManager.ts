@@ -1,7 +1,9 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { DEFAULT_QUICKLINKS, type Quicklink } from "./quicklinks";
 import { settings } from "./settings";
-import type { QuicklinksStyle, QuicklinksShape } from "./settingsSchema";
+import { SETTINGS_SCHEMA, type QuicklinksStyle, type QuicklinksShape } from "./settingsSchema";
+import { sanitizeUrl } from "./url";
+
 export function useQuicklinksManager() {
     const [showQuicklinks, setShowQuicklinksState] = useState(() => {
         if (typeof window === "undefined")
@@ -11,14 +13,12 @@ export function useQuicklinksManager() {
     const [quicklinksStyle, setQuicklinksStyleState] = useState<QuicklinksStyle>(() => {
         if (typeof window === "undefined")
             return "pills";
-        const saved = settings.get("settings-quicklinks-style");
-        return saved === "dock" || saved === "grid" ? saved : "pills";
+        return settings.getValue("settings-quicklinks-style");
     });
     const [quicklinksShape, setQuicklinksShapeState] = useState<QuicklinksShape>(() => {
         if (typeof window === "undefined")
             return "pill";
-        const saved = settings.get("settings-quicklinks-shape");
-        return saved === "rounded" || saved === "sharp" ? saved : "pill";
+        return settings.getValue("settings-quicklinks-shape");
     });
     const [showKeycaps, setShowKeycapsState] = useState(() => {
         if (typeof window === "undefined")
@@ -38,36 +38,21 @@ export function useQuicklinksManager() {
     const [quicklinks, setQuicklinksState] = useState<Quicklink[]>(() => {
         if (typeof window === "undefined")
             return [];
-        const savedLinks = settings.get("quicklinks");
-        if (savedLinks) {
-            try {
-                return JSON.parse(savedLinks);
-            }
-            catch {
-                return DEFAULT_QUICKLINKS;
-            }
-        }
-        return DEFAULT_QUICKLINKS;
+        return settings.getValue("quicklinks");
     });
+    const quicklinksRef = useRef(quicklinks);
+    quicklinksRef.current = quicklinks;
+
     useEffect(() => {
         const handleUpdate = () => {
             setShowQuicklinksState(settings.get("settings-quicklinks") !== "false");
-            const savedStyle = settings.get("settings-quicklinks-style");
-            setQuicklinksStyleState(savedStyle === "dock" || savedStyle === "grid" ? savedStyle : "pills");
-            const savedShape = settings.get("settings-quicklinks-shape");
-            setQuicklinksShapeState(savedShape === "rounded" || savedShape === "sharp" ? savedShape : "pill");
+            setQuicklinksStyleState(settings.getValue("settings-quicklinks-style"));
+            setQuicklinksShapeState(settings.getValue("settings-quicklinks-shape"));
             setShowKeycapsState(settings.get("settings-quicklinks-keycaps") !== "false");
             setShowLabelsState(settings.get("settings-quicklinks-labels") !== "false");
             setShowAddButtonState(settings.get("settings-quicklinks-add-button") !== "false");
             const savedLinks = settings.get("quicklinks");
-            if (savedLinks) {
-                try {
-                    setQuicklinksState(JSON.parse(savedLinks));
-                }
-                catch {
-                    setQuicklinksState(DEFAULT_QUICKLINKS);
-                }
-            }
+            setQuicklinksState(savedLinks ? SETTINGS_SCHEMA.quicklinks.parse(savedLinks) : DEFAULT_QUICKLINKS);
         };
         const unsubscribe = settings.subscribe((key) => {
             if (key === "quicklinks" || key.startsWith("settings-quicklinks")) {
@@ -76,6 +61,7 @@ export function useQuicklinksManager() {
         });
         return unsubscribe;
     }, []);
+
     const setShowQuicklinks = useCallback((val: boolean) => {
         setShowQuicklinksState(val);
         settings.set("settings-quicklinks", val ? "true" : "false");
@@ -101,57 +87,62 @@ export function useQuicklinksManager() {
         settings.set("settings-quicklinks-add-button", val ? "true" : "false");
     }, []);
     const saveLinks = useCallback((updated: Quicklink[]) => {
+        quicklinksRef.current = updated;
         setQuicklinksState(updated);
         settings.set("quicklinks", JSON.stringify(updated));
     }, []);
+
     const addOrEditLink = useCallback((title: string, url: string, iconType: "auto" | "emoji" | "text" = "auto", customIcon?: string, editingId?: string | null): boolean => {
         if (!title.trim() || !url.trim())
             return false;
-        let formattedUrl = url.trim();
-        if (!/^https?:\/\//i.test(formattedUrl)) {
-            formattedUrl = "https://" + formattedUrl;
-        }
+        const safeUrl = sanitizeUrl(url, { allowHash: true, allowRelative: true, defaultHttps: true });
+        if (!safeUrl)
+            return false;
+        const current = quicklinksRef.current;
         let updated: Quicklink[];
         if (editingId) {
-            updated = quicklinks.map((l) => l.id === editingId
+            updated = current.map((l) => l.id === editingId
                 ? {
                     ...l,
                     title: title.trim(),
-                    url: formattedUrl,
+                    url: safeUrl,
                     iconType,
                     customIcon: iconType !== "auto" && customIcon ? customIcon.trim() : undefined,
                 }
                 : l);
         }
         else {
-            if (quicklinks.length >= 12)
+            if (current.length >= 12)
                 return false;
             const newLink: Quicklink = {
                 id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
                 title: title.trim(),
-                url: formattedUrl,
+                url: safeUrl,
                 iconType,
                 customIcon: iconType !== "auto" && customIcon ? customIcon.trim() : undefined,
             };
-            updated = [...quicklinks, newLink];
+            updated = [...current, newLink];
         }
         saveLinks(updated);
         return true;
-    }, [quicklinks, saveLinks]);
+    }, [saveLinks]);
+
     const deleteLink = useCallback((id: string) => {
-        const updated = quicklinks.filter((l) => l.id !== id);
+        const updated = quicklinksRef.current.filter((l) => l.id !== id);
         saveLinks(updated);
-    }, [quicklinks, saveLinks]);
+    }, [saveLinks]);
+
     const moveLink = useCallback((index: number, direction: "up" | "down") => {
-        const updated = [...quicklinks];
+        const updated = [...quicklinksRef.current];
         const targetIdx = direction === "up" ? index - 1 : index + 1;
-        if (targetIdx < 0 || targetIdx >= updated.length)
+        if (index < 0 || index >= updated.length || targetIdx < 0 || targetIdx >= updated.length)
             return;
         const temp = updated[index];
         updated[index] = updated[targetIdx];
         updated[targetIdx] = temp;
         saveLinks(updated);
-    }, [quicklinks, saveLinks]);
+    }, [saveLinks]);
+
     return {
         showQuicklinks,
         setShowQuicklinks,

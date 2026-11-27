@@ -51,14 +51,14 @@ moderation decisions when appropriate.
 ## Scope
 
 This Code of Conduct applies within all community spaces (including the GitHub
-repository and the Atrium Tabs Discord), and also applies when an individual is
+repository and the Atrium Discord), and also applies when an individual is
 officially representing the community in public spaces.
 
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement via the
-[Atrium Tabs Discord](https://discord.gg/Kfn4V2nF3N) (ask a moderator for a
+[Atrium Discord](https://discord.gg/Kfn4V2nF3N) (ask a moderator for a
 private channel) or privately through GitHub by contacting the repository
 maintainer. All complaints will be reviewed and investigated promptly and
 fairly.

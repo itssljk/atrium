@@ -2,7 +2,8 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
 import { settings } from "@/utils/settings";
 import { normalizeAccent } from "@/utils/accent";
-import { applyAccentAttributes } from "@/utils/useAppearanceManager";
+import { applyAccentAttributes, applyGlowAttribute } from "@/utils/useAppearanceManager";
+import { installFaviconSync } from "@/utils/favicon";
 import { REDUCED_MOTION_QUERY } from "@/themeBoot";
 interface ThemeContextType {
     theme: "dark";
@@ -17,11 +18,17 @@ export function ThemeProvider({ children }: {
             const reduced = settings.getValue("settings-perf") || preference?.matches;
             document.documentElement.dataset.perf = reduced ? "true" : "false";
         };
+        const syncGlow = () => {
+            applyGlowAttribute(settings.getValue("settings-glow"));
+        };
         syncMotion();
+        syncGlow();
         preference?.addEventListener("change", syncMotion);
         const unsubscribe = settings.subscribe((key) => {
             if (key === "settings-perf")
                 syncMotion();
+            if (key === "settings-glow")
+                syncGlow();
         });
         return () => {
             preference?.removeEventListener("change", syncMotion);
@@ -37,11 +44,11 @@ export function ThemeProvider({ children }: {
             settings.set("theme", "dark");
         }
         document.documentElement.setAttribute("data-theme", "dark");
-        const savedAccent = settings.get("accent", "sage");
+        const savedAccent = normalizeAccent(settings.get("accent", "sage"));
         applyAccentAttributes(savedAccent);
         const unsubscribe = settings.subscribe((key) => {
-            if (key === "accent" || key === "auto-accent-color") {
-                applyAccentAttributes(settings.get("accent", "sage"));
+            if (key === "accent" || key === "custom-accent" || key === "auto-accent-color") {
+                applyAccentAttributes(normalizeAccent(settings.get("accent", "sage")));
             }
         });
         settings.startExternalSyncObserver();
@@ -49,12 +56,20 @@ export function ThemeProvider({ children }: {
             if (settings.get("theme") === "light") {
                 settings.set("theme", "dark");
             }
-            applyAccentAttributes(settings.get("accent", "sage"));
+            const hydratedAccent = settings.get("accent");
+            if (hydratedAccent && hydratedAccent !== normalizeAccent(hydratedAccent)) {
+                settings.set("accent", normalizeAccent(hydratedAccent));
+            }
+            applyAccentAttributes(normalizeAccent(settings.get("accent", "sage")));
+            applyGlowAttribute(settings.getValue("settings-glow"));
         });
         return () => {
             unsubscribe();
         };
     }, []);
+    // Mirror the accent-driven logo into the tab favicon. The observer is
+    // installed after the pre-paint boot has already set data-accent.
+    useEffect(() => installFaviconSync(), []);
     const contextValue = useMemo(() => ({ theme: "dark" as const }), []);
     return (<ThemeContext.Provider value={contextValue}>
       {children}

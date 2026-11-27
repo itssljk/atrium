@@ -6,6 +6,7 @@ import MailWidget from "@/components/widgets/MailWidget";
 import ControlHub from "@/components/widgets/ControlHub";
 import BackgroundOverlay from "@/components/widgets/BackgroundOverlay";
 import Quicklinks from "@/components/widgets/Quicklinks";
+import OnboardingHost from "@/components/widgets/OnboardingHost";
 import { ErrorBoundary } from "@/components/core/ErrorBoundary";
 import { settings } from "@/utils/settings";
 export default function Home() {
@@ -37,6 +38,7 @@ export default function Home() {
         <WeatherWidget />
         <MailWidget />
         <ControlHub />
+        <OnboardingHost />
       </div>
     </ErrorBoundary>);
 }

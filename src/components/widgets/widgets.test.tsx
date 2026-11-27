@@ -52,6 +52,180 @@ describe("Widgets & UI Components", () => {
             expect(input.value).toBe("vite js");
         });
     });
+    describe("SearchBar quick engine selector", () => {
+        let previousEngineId: string | null;
+
+        beforeEach(async () => {
+            previousEngineId = settings.get("search-engine-id");
+            settings.set("search-engine-id", searchEngines.DEFAULT_WEB_ENGINE_ID);
+            await act(async () => {
+                root.render(<SearchBar />);
+            });
+        });
+
+        afterEach(async () => {
+            await act(async () => {
+                if (previousEngineId === null)
+                    settings.remove("search-engine-id");
+                else
+                    settings.set("search-engine-id", previousEngineId);
+            });
+        });
+
+        it("opens an inline engine listbox instead of sliding out settings and switches engines seamlessly", async () => {
+            const openSettingsSpy = vi.fn();
+            window.addEventListener("atrium-open-settings", openSettingsSpy);
+            try {
+                const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+                expect(trigger).not.toBeNull();
+                expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+                await act(async () => {
+                    trigger.click();
+                });
+
+                expect(openSettingsSpy).not.toHaveBeenCalled();
+                expect(trigger.getAttribute("aria-expanded")).toBe("true");
+                const listbox = container.querySelector<HTMLElement>('[role="listbox"][aria-label="Search engines"]')!;
+                expect(listbox).not.toBeNull();
+
+                const options = Array.from(listbox.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+                const ddgOption = options.find((opt) => opt.textContent?.includes("DuckDuckGo"))!;
+                expect(ddgOption).toBeDefined();
+
+                await act(async () => {
+                    ddgOption.click();
+                });
+
+                expect(settings.get("search-engine-id")).toBe("duckduckgo");
+                expect(container.querySelector('[role="listbox"][aria-label="Search engines"]')).toBeNull();
+                const input = container.querySelector("input")!;
+                expect(input.placeholder).toBe("Search DuckDuckGo...");
+                expect(document.activeElement).toBe(input);
+            }
+            finally {
+                window.removeEventListener("atrium-open-settings", openSettingsSpy);
+            }
+        });
+
+        it("supports arrow/Home/End navigation and restores focus to trigger on Escape", async () => {
+            vi.useFakeTimers();
+            try {
+                const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+                await act(async () => {
+                    trigger.click();
+                });
+                await act(async () => {
+                    vi.advanceTimersByTime(30);
+                });
+
+                const listbox = container.querySelector<HTMLElement>('[role="listbox"][aria-label="Search engines"]')!;
+                const options = Array.from(listbox.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+                expect(document.activeElement).toBe(options[0]);
+
+                await act(async () => {
+                    options[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+                });
+                expect(document.activeElement).toBe(options[1]);
+                expect(options[1].dataset.active).toBe("true");
+
+                await act(async () => {
+                    options[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+                });
+                expect(document.activeElement).toBe(options[options.length - 1]);
+
+                await act(async () => {
+                    options[options.length - 1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+                });
+                expect(document.activeElement).toBe(options[0]);
+
+                await act(async () => {
+                    options[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+                });
+                await act(async () => {
+                    vi.advanceTimersByTime(30);
+                });
+                expect(container.querySelector('[role="listbox"][aria-label="Search engines"]')).toBeNull();
+                expect(document.activeElement).toBe(trigger);
+            }
+            finally {
+                vi.clearAllTimers();
+                vi.useRealTimers();
+            }
+        });
+
+        it("opens Search preferences when choosing Manage engines from the quick selector", async () => {
+            const openSettingsSpy = vi.fn();
+            window.addEventListener("atrium-open-settings", openSettingsSpy);
+            try {
+                const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+                await act(async () => {
+                    trigger.click();
+                });
+
+                const manageBtn = Array.from(container.querySelectorAll("button"))
+                    .find((btn) => btn.textContent?.includes("Manage engines"))!;
+                expect(manageBtn).toBeDefined();
+
+                await act(async () => {
+                    manageBtn.click();
+                });
+
+                expect(container.querySelector('[role="listbox"][aria-label="Search engines"]')).toBeNull();
+                expect(openSettingsSpy).toHaveBeenCalledOnce();
+                const event = openSettingsSpy.mock.calls[0][0] as CustomEvent<{ pane?: string }>;
+                expect(event.detail?.pane).toBe("search");
+            }
+            finally {
+                window.removeEventListener("atrium-open-settings", openSettingsSpy);
+            }
+        });
+
+        it("never paints the shortcut hint while the search surface is focused, including during an engine switch", async () => {
+            vi.useFakeTimers();
+            try {
+                const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+                expect(document.activeElement?.tagName).toBe("INPUT");
+                expect(container.querySelector("kbd")).toBeNull();
+
+                await act(async () => {
+                    trigger.focus();
+                });
+                await act(async () => {
+                    trigger.click();
+                });
+                await act(async () => {
+                    vi.advanceTimersByTime(30);
+                });
+
+                const options = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+                expect(options.length).toBeGreaterThan(1);
+                expect(container.querySelector("kbd")).toBeNull();
+
+                await act(async () => {
+                    options[1].click();
+                });
+
+                expect(document.activeElement?.tagName).toBe("INPUT");
+                expect(container.querySelector("kbd")).toBeNull();
+
+                await act(async () => {
+                    (document.activeElement as HTMLElement | null)?.blur();
+                });
+
+                const hint = container.querySelector("kbd");
+                expect(hint).not.toBeNull();
+                expect(hint!.textContent).toContain("K");
+                // The hint is mounted, not faded, so it can never appear mid-transition.
+                expect(hint!.className.split(/\s+/)).not.toContain("opacity-0");
+                expect(hint!.className.split(/\s+/)).not.toContain("transition-all");
+            }
+            finally {
+                vi.clearAllTimers();
+                vi.useRealTimers();
+            }
+        });
+    });
     describe("SearchBar bang suggestions", () => {
         let fetchSuggestions: MockInstance<typeof searchEngines.fetchSuggestionsForEngine>;
 
@@ -82,7 +256,7 @@ describe("Widgets & UI Components", () => {
         it("clears engine suggestions when a trailing bang routes the query", async () => {
             fetchSuggestions.mockResolvedValue(["react tutorial"]);
             await enterQuery("react");
-            expect(fetchSuggestions).toHaveBeenCalledWith(expect.objectContaining({ id: searchEngines.DEFAULT_WEB_ENGINE_ID }), "react");
+            expect(fetchSuggestions).toHaveBeenCalledWith(expect.objectContaining({ id: searchEngines.DEFAULT_WEB_ENGINE_ID }), "react", expect.any(AbortSignal));
             expect(container.textContent).toContain("react tutorial");
 
             await enterQuery("react !gh");
@@ -217,7 +391,21 @@ describe("Widgets & UI Components", () => {
             });
             const button = container.querySelector("button");
             expect(button).not.toBeNull();
-            expect(button?.textContent).toMatch(/—/);
+            expect(button?.textContent).toMatch(/\u2014/);
+        });
+        it("updates trimmed username without regenerating the quote/subtext", async () => {
+            settings.set("settings-greeting", "true");
+            settings.set("settings-greeting-mode", "both");
+            settings.set("username", "Alex");
+            await act(async () => {
+                root.render(<Greeting />);
+            });
+            const initialSubtext = container.querySelector("p")?.textContent;
+            await act(async () => {
+                settings.set("username", "   ");
+            });
+            expect(container.querySelector("h1")?.textContent).not.toContain(",");
+            expect(container.querySelector("p")?.textContent).toBe(initialSubtext);
         });
     });
     describe("MailWidget", () => {
@@ -289,12 +477,23 @@ describe("Widgets & UI Components", () => {
             expect(window.location.hash).toBe("#shortcut");
         });
 
-        it("ignores unrelated keys and digits typed in an input", () => {
+        it("ignores unrelated keys, digits typed in an input, and shortcuts when a modal dialog is open", () => {
             expect(pressKey("a")).toBe(false);
             const input = container.querySelector("input")!;
             input.focus();
             expect(pressKey("1", input)).toBe(false);
             expect(window.location.hash).toBe("#start");
+
+            const dialog = document.createElement("div");
+            dialog.setAttribute("role", "dialog");
+            document.body.appendChild(dialog);
+            try {
+                expect(pressKey("1")).toBe(false);
+                expect(window.location.hash).toBe("#start");
+            }
+            finally {
+                dialog.remove();
+            }
         });
     });
     describe("WeatherWidget refreshes", () => {
@@ -385,6 +584,48 @@ describe("Widgets & UI Components", () => {
             expect(getCurrentPosition).not.toHaveBeenCalled();
             expect(fetchForecast).not.toHaveBeenCalled();
         });
+
+        it("does not trigger unsolicited geolocation prompts on focus, visibility, or interval when permission is not granted", async () => {
+            permission.state = "prompt";
+            await renderWeather(true);
+            await act(async () => {
+                window.dispatchEvent(new Event("focus"));
+                document.dispatchEvent(new Event("visibilitychange"));
+                await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+            });
+            expect(getCurrentPosition).not.toHaveBeenCalled();
+        });
+
+        it("does not fall back to GPS when weather mode is manual without a saved city", async () => {
+            settings.set("weather-mode", "manual");
+            await renderWeather(true);
+            expect(getCurrentPosition).not.toHaveBeenCalled();
+            expect(fetchForecast).not.toHaveBeenCalled();
+        });
+
+        it("pins the forecast popover on click and dismisses it on Escape", async () => {
+            settings.set("weather-cached-data", JSON.stringify({
+                timestamp: Date.now(),
+                weather: {
+                    current: { temperature: 21, apparentTemperature: 20, weatherCode: 0, isDay: 1, humidity: 45, windSpeed: 10 },
+                    location: "Zurich",
+                    hourly: { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] },
+                    daily: { time: [], temperature_2m_max: [], temperature_2m_min: [], weather_code: [] },
+                },
+            }));
+            await renderWeather(true);
+            const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+            await act(async () => trigger.click());
+            expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+            await act(async () => {
+                trigger.parentElement!.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+            });
+            expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+            await act(async () => {
+                window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            });
+            expect(container.querySelector('[role="dialog"]')).toBeNull();
+        });
     });
     describe("GeneralPane city search", () => {
         const pending = new Map<string, (results: weather.GeoCityResult[]) => void>();
@@ -445,6 +686,22 @@ describe("Widgets & UI Components", () => {
             await resolveSearch("Lon", "London, UK");
             expect(container.textContent).not.toContain("London, UK");
         });
+
+        it("supports keyboard navigation through city results and displays fetch errors", async () => {
+            await enterQuery("Ber");
+            await resolveSearch("Ber", "Berlin, Germany");
+            const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+            await act(async () => {
+                input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+            });
+            const activeOption = container.querySelector('[role="option"][aria-selected="true"]');
+            expect(activeOption?.textContent).toContain("Berlin, Germany");
+
+            searchCitiesSpy.mockRejectedValueOnce(new Error("Network error"));
+            await enterQuery("Fail");
+            await act(async () => Promise.resolve());
+            expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        });
     });
     describe("SupportPane", () => {
         afterEach(() => {
@@ -492,34 +749,51 @@ describe("Widgets & UI Components", () => {
 
         it("renders support sections and opens settings from Explore Atrium", async () => {
             const onNavigate = vi.fn();
-            await act(async () => {
-                root.render(<SupportPane onNavigate={onNavigate} />);
-            });
-            const explore = container.querySelector("section");
-            expect(explore?.querySelector("h3")?.textContent).toBe("Explore Atrium");
-            expect(explore?.textContent).toContain("Start a query with a bang such as !g to search Google directly.");
-            expect(explore?.textContent).toContain("Press 1–9 outside a text field to open the matching shortcut in order.");
-            expect(explore?.textContent).toContain("Try a daily wallpaper, choose a curated image, or use your own.");
+            const openOnboardingSpy = vi.fn();
+            const closeSettingsSpy = vi.fn();
+            window.addEventListener("atrium-open-onboarding", openOnboardingSpy);
+            window.addEventListener("atrium-close-settings", closeSettingsSpy);
+            try {
+                await act(async () => {
+                    root.render(<SupportPane onNavigate={onNavigate} />);
+                });
+                const sections = Array.from(container.querySelectorAll("section"));
+                expect(sections[0]?.querySelector("h3")?.textContent).toBe("Backup & Reset");
 
-            const buttons = Array.from(explore?.querySelectorAll("button") ?? []);
-            expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-                "Search settings",
-                "Quicklinks settings",
-                "Background settings",
-            ]);
-            for (const button of buttons) {
-                act(() => button.click());
+                const explore = sections.find((s) => s.querySelector("h3")?.textContent === "Explore Atrium");
+                expect(explore).toBeDefined();
+                expect(explore?.textContent).toContain("Welcome Setup Guide");
+                expect(explore?.textContent).toContain("Start a query with a bang such as !g to search Google directly.");
+                expect(explore?.textContent).toContain("Press 1–9 outside a text field to open the matching shortcut in order.");
+                expect(explore?.textContent).toContain("Try a daily wallpaper, choose a curated image, or use your own.");
+
+                const buttons = Array.from(explore?.querySelectorAll("button") ?? []);
+                expect(buttons.map((button) => button.textContent?.trim())).toEqual([
+                    "Retake Setup",
+                    "Search",
+                    "Shortcuts",
+                    "Wallpaper",
+                ]);
+                for (const button of buttons) {
+                    act(() => button.click());
+                }
+                expect(closeSettingsSpy).toHaveBeenCalledOnce();
+                expect(openOnboardingSpy).toHaveBeenCalledOnce();
+                expect(onNavigate.mock.calls).toEqual([["search"], ["quicklinks"], ["background"]]);
+
+                expect(container.textContent).toContain("Atrium Community");
+                expect(container.textContent).toContain("Backup & Reset");
+                expect(container.textContent).toContain("Export Backup");
+                expect(container.textContent).toContain("Restore Backup");
+                expect(container.textContent).toContain("Reset Settings");
+                expect(container.textContent).toContain("Terms of Service");
+                expect(container.textContent).toContain("Privacy Policy");
+                expect(container.textContent).toContain("Trademarks & Branding");
             }
-            expect(onNavigate.mock.calls).toEqual([["search"], ["quicklinks"], ["background"]]);
-
-            expect(container.textContent).toContain("Atrium Community");
-            expect(container.textContent).toContain("Backup & Reset");
-            expect(container.textContent).toContain("Export Backup");
-            expect(container.textContent).toContain("Restore Backup");
-            expect(container.textContent).toContain("Reset Settings");
-            expect(container.textContent).toContain("Terms of Service");
-            expect(container.textContent).toContain("Privacy Policy");
-            expect(container.textContent).toContain("Trademarks & Branding");
+            finally {
+                window.removeEventListener("atrium-open-onboarding", openOnboardingSpy);
+                window.removeEventListener("atrium-close-settings", closeSettingsSpy);
+            }
         });
     });
 });

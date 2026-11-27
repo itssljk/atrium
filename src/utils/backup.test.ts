@@ -37,14 +37,31 @@ describe("backup and reset", () => {
         settings.set("settings-greeting", "false");
         localStorage.setItem("atrium-settings-sync", "true");
         localStorage.setItem("atrium-bg-bing-cache", "derived");
+        localStorage.setItem("atrium-bg-cycle-last", "123456789");
         const data = getExportData();
-        expect(data.app).toBe("atrium-tabs");
+        expect(data.app).toBe("atrium");
         expect(data.settings).toEqual({ username: "Alex", "settings-greeting": "false" });
 
         localStorage.clear();
         expect(await importSettingsFromJson(JSON.stringify(data))).toMatchObject({ success: true, importedCount: 2 });
         expect(settings.getValue("settings-greeting")).toBe(false);
         expect(settings.isSyncEnabled()).toBe(false);
+    });
+
+    it("round-trips wallpaper cycle mode & order and rejects invalid cycle settings", async () => {
+        settings.set("bg-cycle-mode", "daily");
+        settings.set("bg-cycle-order", "shuffle");
+        const exported = getExportData();
+        expect(exported.settings["bg-cycle-mode"]).toBe("daily");
+        expect(exported.settings["bg-cycle-order"]).toBe("shuffle");
+
+        localStorage.clear();
+        expect(await importSettingsFromJson(JSON.stringify(exported))).toMatchObject({ success: true, importedCount: 2 });
+        expect(settings.getValue("bg-cycle-mode")).toBe("daily");
+        expect(settings.getValue("bg-cycle-order")).toBe("shuffle");
+
+        expect((await importSettingsFromJson('{"settings":{"bg-cycle-mode":"every-second"}}')).success).toBe(false);
+        expect((await importSettingsFromJson('{"settings":{"bg-cycle-order":"reverse"}}')).success).toBe(false);
     });
 
     it("restores version 1 and legacy flat backups and ignores unknown keys and sync consent", async () => {
@@ -76,6 +93,8 @@ describe("backup and reset", () => {
         ["missing title", '[{"id":"one","url":"https://example.com"}]'],
         ["invalid icon type", '[{"id":"one","title":"One","url":"https://example.com","iconType":"image"}]'],
         ["invalid custom icon", '[{"id":"one","title":"One","url":"https://example.com","customIcon":{}}]'],
+        ["unsafe javascript URL", '[{"id":"one","title":"One","url":"javascript:alert(1)"}]'],
+        ["unsafe data URL", '[{"id":"one","title":"One","url":"data:text/html,<script>"}]'],
     ])("rejects %s Quicklinks without importing any settings", async (_case, quicklinks) => {
         settings.set("username", "Existing");
         const set = vi.spyOn(settings, "set");
@@ -88,6 +107,41 @@ describe("backup and reset", () => {
         expect(settings.get("username")).toBe("Existing");
         expect(settings.get("settings-greeting")).toBe("");
         expect(settings.get("quicklinks")).toBe("");
+    });
+
+    it("rejects dangerous URLs and invalid hex colors on backup import", async () => {
+        expect((await importSettingsFromJson('{"settings":{"custom-mail-url":"javascript:alert(1)"}}')).success).toBe(false);
+        expect((await importSettingsFromJson('{"settings":{"bg-url-link":"data:text/html,<script>"}}')).success).toBe(false);
+        expect((await importSettingsFromJson('{"settings":{"custom-accent":"expression(alert(1))"}}')).success).toBe(false);
+        expect((await importSettingsFromJson(JSON.stringify({
+            settings: { "custom-engines": JSON.stringify([{ id: "bad", name: "Bad", url: "javascript:alert(1)", domain: "evil.test" }]) },
+        }))).success).toBe(false);
+        expect((await importSettingsFromJson(JSON.stringify({
+            settings: { "custom-bangs": JSON.stringify([{ id: "bad", bang: "!x", name: "Bad", url: "vbscript:msgbox(1)", domain: "evil.test" }]) },
+        }))).success).toBe(false);
+    });
+
+    it("sanitizes corrupted URLs, hex colors, and out-of-range numbers when reading schema values", () => {
+        settings.set("custom-mail-url", "javascript:alert(1)");
+        settings.set("bg-url-link", "data:text/html,<script>");
+        settings.set("custom-accent", "expression(alert(1))");
+        settings.set("bg-opacity", "999");
+        settings.set("custom-engines", JSON.stringify([
+            { id: "bad", name: "Bad", url: "javascript:alert(1)", domain: "evil.test" },
+            { id: "good", name: "Kagi", url: "https://kagi.com/search?q=%s", domain: "kagi.com" },
+        ]));
+        settings.set("custom-bangs", JSON.stringify([
+            { id: "bad-b", bang: "!x", name: "Bad", url: "vbscript:msgbox(1)", domain: "evil.test" },
+        ]));
+
+        expect(settings.getValue("custom-mail-url")).toBe("");
+        expect(settings.getValue("bg-url-link")).toBe("");
+        expect(settings.getValue("custom-accent")).toBe("#7ca38e");
+        expect(settings.getValue("bg-opacity")).toBe(100);
+        expect(settings.getValue("custom-engines")).toEqual([
+            { id: "good", name: "Kagi", url: "https://kagi.com/search?q=%s", domain: "kagi.com" },
+        ]);
+        expect(settings.getValue("custom-bangs")).toEqual([]);
     });
 
     it("rejects a non-string recognized setting before writing another setting", async () => {

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Atrium Tabs",
+  "name": "Atrium",
   "browser_specific_settings": {
     "gecko": {
       "id": "atrium-tabs@itssljk",
@@ -12,7 +12,7 @@
       }
     }
   },
-  "version": "1.0.0",
+  "version": "1.5.6",
   "description": "A clean, minimal, and ambient-themed browser start page with dynamic greetings, quick search, and custom controls.",
   "chrome_url_overrides": {
     "newtab": "index.html"
@@ -21,7 +21,8 @@
     "storage"
   ],
   "host_permissions": [
-    "https://suggestqueries.google.com/*","https://www.google.com/s2/favicons*",
+    "https://suggestqueries.google.com/*",
+    "https://www.google.com/s2/favicons*",
     "https://duckduckgo.com/*",
     "https://search.brave.com/*",
     "https://api.open-meteo.com/*",

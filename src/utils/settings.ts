@@ -1,9 +1,20 @@
 import { safeLocalStorage } from "./safeStorage";
 import { SETTINGS_SCHEMA, SYNC_KEYS, type SettingsKey, type SettingsValues } from "./settingsSchema";
+
 export const STORAGE_PREFIX = "atrium-";
 export const LEGACY_STORAGE_PREFIX = "slate-";
 export { SYNC_KEYS };
+
+const EXTRA_RESET_KEYS = [
+    "disabled-engines",
+    "weather-cached-data",
+    "weather-cached-location",
+    "weather-location-granted",
+    "quotes-cache-v2",
+];
+
 type SettingsListener = (key: string) => void;
+
 interface SyncStorageArea {
     get(keys: string | string[] | null): Promise<Record<string, string>>;
     set(items: Record<string, string>): Promise<void>;
@@ -17,11 +28,13 @@ interface SyncStorageArea {
         oldValue?: unknown;
     }>, areaName: string) => void): void;
 }
+
 interface ChromeSyncArea {
     get(keys: string | string[] | null, callback: (items: Record<string, string>) => void): void;
     set(items: Record<string, string>, callback?: () => void): void;
     remove(keys: string | string[], callback?: () => void): void;
 }
+
 interface SyncGlobals {
     browser?: {
         storage?: {
@@ -55,6 +68,7 @@ interface SyncGlobals {
         };
     };
 }
+
 let cachedSyncArea: SyncStorageArea | null | undefined;
 function getSyncArea(): SyncStorageArea | null {
     if (typeof window === "undefined")
@@ -88,23 +102,28 @@ function getSyncArea(): SyncStorageArea | null {
     cachedSyncArea = area;
     return area;
 }
+
 type OnChangedListener = (changes: Record<string, {
     newValue?: unknown;
     oldValue?: unknown;
 }>, area: string) => void;
+
 interface OnChangedArea {
     addListener(cb: OnChangedListener): void;
-    removeListener(cb: OnChangedListener): void;
+    removeListener?(cb: OnChangedListener): void;
 }
+
 function getOnChanged(): OnChangedArea | undefined {
     if (typeof window === "undefined")
         return undefined;
     const w = window as unknown as SyncGlobals;
     return w.browser?.storage?.onChanged ?? w.chrome?.storage?.onChanged;
 }
+
 const listeners = new Set<SettingsListener>();
 let notifyScheduled = false;
 const pendingNotifyKeys = new Set<string>();
+
 function flushNotify(): void {
     notifyScheduled = false;
     const keys = Array.from(pendingNotifyKeys);
@@ -120,6 +139,7 @@ function flushNotify(): void {
         });
     });
 }
+
 function scheduleNotify(key: string): void {
     pendingNotifyKeys.add(key);
     if (notifyScheduled)
@@ -127,12 +147,13 @@ function scheduleNotify(key: string): void {
     notifyScheduled = true;
     queueMicrotask(flushNotify);
 }
+
 const pendingSyncWrites = new Map<string, string>();
 let syncFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const SYNC_LOCK = "atrium-settings-sync";
 
 async function withSyncLock(operation: () => Promise<void>): Promise<void> {
-    if (navigator.locks)
+    if (typeof navigator !== "undefined" && navigator.locks)
         await navigator.locks.request(SYNC_LOCK, operation);
     else
         await operation();
@@ -154,27 +175,45 @@ function flushSyncWrites(): void {
             if (settings.get(key) === value)
                 items[fullKey(key)] = value;
         }
-        if (Object.keys(items).length > 0)
+        const itemKeys = Object.keys(items);
+        if (itemKeys.length > 0) {
+            itemKeys.forEach((k) => markOwnWrite(k));
             await area.set(items);
+        }
     }).catch(() => {});
 }
+
 function scheduleSyncWrite(key: string, value: string): void {
     pendingSyncWrites.set(key, value);
     if (syncFlushTimer)
         clearTimeout(syncFlushTimer);
     syncFlushTimer = setTimeout(flushSyncWrites, 400);
 }
-const ownWritesInFlight = new Set<string>();
-let echoClearTimer: ReturnType<typeof setTimeout> | null = null;
-function markOwnWrite(fullKey: string): void {
-    ownWritesInFlight.add(fullKey);
-    if (echoClearTimer)
-        clearTimeout(echoClearTimer);
-    echoClearTimer = setTimeout(() => ownWritesInFlight.clear(), 1500);
+
+const OWN_WRITE_TTL_MS = 2000;
+const ownWritesInFlight = new Map<string, number>();
+
+function markOwnWrite(key: string): void {
+    const now = Date.now();
+    for (const [k, expiresAt] of ownWritesInFlight) {
+        if (expiresAt <= now)
+            ownWritesInFlight.delete(k);
+    }
+    ownWritesInFlight.set(key, now + OWN_WRITE_TTL_MS);
 }
+
+function consumeOwnWrite(key: string): boolean {
+    const expiresAt = ownWritesInFlight.get(key);
+    if (expiresAt === undefined)
+        return false;
+    ownWritesInFlight.delete(key);
+    return expiresAt > Date.now();
+}
+
 function fullKey(key: string): string {
     return `${STORAGE_PREFIX}${key}`;
 }
+
 function logicalKey(full: string): string | null {
     if (full.startsWith(STORAGE_PREFIX))
         return full.slice(STORAGE_PREFIX.length);
@@ -182,6 +221,9 @@ function logicalKey(full: string): string | null {
         return full.slice(LEGACY_STORAGE_PREFIX.length);
     return null;
 }
+
+let syncObserverStarted = false;
+
 export const settings = {
     get(key: string, fallback = ""): string {
         const val = safeLocalStorage.getItem(fullKey(key));
@@ -224,8 +266,11 @@ export const settings = {
                     if (val !== "")
                         items[fullKey(key)] = val;
                 }
-                if (Object.keys(items).length > 0)
+                const itemKeys = Object.keys(items);
+                if (itemKeys.length > 0) {
+                    itemKeys.forEach((k) => markOwnWrite(k));
                     await area.set(items);
+                }
             });
         }
         catch (e) {
@@ -235,6 +280,7 @@ export const settings = {
     set(key: string, value: string): boolean {
         if (!safeLocalStorage.setItem(fullKey(key), value))
             return false;
+        safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${key}`);
         if (SYNC_KEYS.has(key) && settings.isSyncEnabled()) {
             markOwnWrite(fullKey(key));
             scheduleSyncWrite(key, value);
@@ -253,9 +299,13 @@ export const settings = {
         if (SYNC_KEYS.has(key) && settings.isSyncEnabled()) {
             pendingSyncWrites.delete(key);
             markOwnWrite(fullKey(key));
+            markOwnWrite(`${LEGACY_STORAGE_PREFIX}${key}`);
             void withSyncLock(async () => {
-                if (settings.isSyncEnabled() && settings.get(key) === "")
+                if (settings.isSyncEnabled() && settings.get(key) === "") {
+                    markOwnWrite(fullKey(key));
+                    markOwnWrite(`${LEGACY_STORAGE_PREFIX}${key}`);
                     await getSyncArea()?.remove([fullKey(key), `${LEGACY_STORAGE_PREFIX}${key}`]);
+                }
             }).catch(() => {});
         }
         scheduleNotify(key);
@@ -293,7 +343,7 @@ export const settings = {
                 storage.removeItem(`${LEGACY_STORAGE_PREFIX}settings-sync`);
                 storage.removeItem(fullKey("settings-sync"));
                 scheduleNotify("settings-sync");
-                for (const key of [...Object.keys(SETTINGS_SCHEMA), "disabled-engines"]) {
+                for (const key of [...Object.keys(SETTINGS_SCHEMA), ...EXTRA_RESET_KEYS]) {
                     if (key === "settings-sync")
                         continue;
                     storage.removeItem(fullKey(key));
@@ -304,6 +354,7 @@ export const settings = {
                     clearTimeout(syncFlushTimer);
                 syncFlushTimer = null;
                 pendingSyncWrites.clear();
+                ownWritesInFlight.clear();
             }
             catch {
                 throw new Error(removedSyncedSettings
@@ -325,11 +376,19 @@ export const settings = {
                 const all = await area.get(null);
                 if (!settings.isSyncEnabled())
                     return;
+                const resolved = new Map<string, { value: string; isPrimary: boolean }>();
                 for (const [key, value] of Object.entries(all ?? {})) {
                     const logical = logicalKey(key);
                     if (!logical || !SYNC_KEYS.has(logical))
                         continue;
-                    const nextValue = String(value ?? "");
+                    const isPrimary = key.startsWith(STORAGE_PREFIX);
+                    const existing = resolved.get(logical);
+                    if (!existing || (isPrimary && !existing.isPrimary)) {
+                        resolved.set(logical, { value: String(value ?? ""), isPrimary });
+                    }
+                }
+                for (const [logical, { value: nextValue }] of resolved) {
+                    safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${logical}`);
                     if (safeLocalStorage.getItem(fullKey(logical)) !== nextValue) {
                         safeLocalStorage.setItem(fullKey(logical), nextValue);
                         scheduleNotify(logical);
@@ -342,12 +401,15 @@ export const settings = {
         }
     },
     startExternalSyncObserver(): void {
+        if (syncObserverStarted)
+            return;
         const onChanged = getOnChanged();
         if (!onChanged)
             return;
         const area = getSyncArea();
         if (!area)
             return;
+        syncObserverStarted = true;
         const handler = (changes: Record<string, {
             newValue?: unknown;
             oldValue?: unknown;
@@ -358,10 +420,12 @@ export const settings = {
                 if (!settings.isSyncEnabled())
                     return;
                 for (const [key, change] of Object.entries(changes)) {
-                    if (ownWritesInFlight.delete(key))
+                    if (consumeOwnWrite(key))
                         continue;
                     const logical = logicalKey(key);
                     if (!logical || !SYNC_KEYS.has(logical))
+                        continue;
+                    if (key.startsWith(LEGACY_STORAGE_PREFIX) && Object.prototype.hasOwnProperty.call(changes, fullKey(logical)))
                         continue;
                     if (change.newValue === undefined) {
                         safeLocalStorage.removeItem(fullKey(logical));
@@ -369,6 +433,7 @@ export const settings = {
                     }
                     else {
                         const nextValue = String(change.newValue);
+                        safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${logical}`);
                         if (safeLocalStorage.getItem(fullKey(logical)) !== nextValue)
                             safeLocalStorage.setItem(fullKey(logical), nextValue);
                     }

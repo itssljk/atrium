@@ -1,4 +1,6 @@
 import { settings } from "./settings";
+import { sanitizeHttpUrl } from "./url";
+
 export interface BingWallpaperData {
     url: string;
     title: string;
@@ -7,6 +9,7 @@ export interface BingWallpaperData {
     date: string;
     updatedAt: number;
 }
+
 export function getTodayDateString(): string {
     const d = new Date();
     const year = d.getFullYear();
@@ -14,6 +17,30 @@ export function getTodayDateString(): string {
     const day = String(d.getDate()).padStart(2, "0");
     return `${year}${month}${day}`;
 }
+
+function sanitizeCachedBingData(data: unknown): BingWallpaperData | null {
+    if (!data || typeof data !== "object")
+        return null;
+    const item = data as Partial<BingWallpaperData>;
+    const safeUrl = typeof item.url === "string" ? sanitizeHttpUrl(item.url, false) : null;
+    if (!safeUrl)
+        return null;
+    const title = typeof item.title === "string" ? item.title : "";
+    const copyright = typeof item.copyright === "string" && item.copyright.trim()
+        ? item.copyright.trim()
+        : "Bing Daily Wallpaper";
+    const safeCopyrightLink = (typeof item.copyrightLink === "string" ? sanitizeHttpUrl(item.copyrightLink, false) : null) ??
+        `https://www.bing.com/search?q=${encodeURIComponent(title || copyright)}`;
+    return {
+        url: safeUrl,
+        title,
+        copyright,
+        copyrightLink: safeCopyrightLink,
+        date: typeof item.date === "string" ? item.date : "",
+        updatedAt: typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) ? item.updatedAt : 0,
+    };
+}
+
 export function getCachedBingWallpaper(): BingWallpaperData | null {
     if (typeof window === "undefined")
         return null;
@@ -21,8 +48,8 @@ export function getCachedBingWallpaper(): BingWallpaperData | null {
         const raw = settings.get("bg-bing-cache");
         if (!raw)
             return null;
-        const data: BingWallpaperData = JSON.parse(raw);
-        if (!data || !data.url)
+        const data = sanitizeCachedBingData(JSON.parse(raw));
+        if (!data)
             return null;
         const today = getTodayDateString();
         if (data.date === today) {
@@ -38,6 +65,7 @@ export function getCachedBingWallpaper(): BingWallpaperData | null {
         return null;
     }
 }
+
 interface RawBingImage {
     startdate?: string;
     url?: string;
@@ -45,29 +73,36 @@ interface RawBingImage {
     copyrightlink?: string;
     title?: string;
 }
+
 interface RawBiturlResponse {
     start_date?: string;
     url?: string;
     copyright?: string;
     copyright_link?: string;
 }
+
 function parseBingData(raw: RawBingImage | RawBiturlResponse): BingWallpaperData | null {
     const rawUrl = raw.url;
     if (!rawUrl)
         return null;
-    const url = rawUrl.startsWith("http") ? rawUrl : `https://www.bing.com${rawUrl}`;
+    const candidateUrl = rawUrl.startsWith("/") ? `https://www.bing.com${rawUrl}` : rawUrl;
+    const url = sanitizeHttpUrl(candidateUrl, false);
+    if (!url)
+        return null;
     const date = ("startdate" in raw && raw.startdate) ||
         ("start_date" in raw && raw.start_date) ||
         getTodayDateString();
     let title = ("title" in raw && raw.title?.trim()) || "";
     const copyright = raw.copyright?.trim() || "Bing Daily Wallpaper";
-    const copyrightLink = ("copyrightlink" in raw && raw.copyrightlink) ||
-        ("copyright_link" in raw && raw.copyright_link) ||
-        `https://www.bing.com/search?q=${encodeURIComponent(title || copyright)}`;
     if (!title && copyright) {
         const parenIndex = copyright.indexOf(" (");
         title = parenIndex > 0 ? copyright.slice(0, parenIndex) : copyright;
     }
+    const rawCopyrightLink = ("copyrightlink" in raw && raw.copyrightlink) ||
+        ("copyright_link" in raw && raw.copyright_link) ||
+        "";
+    const copyrightLink = sanitizeHttpUrl(rawCopyrightLink, false) ??
+        `https://www.bing.com/search?q=${encodeURIComponent(title || copyright)}`;
     return {
         url,
         title,
@@ -77,12 +112,10 @@ function parseBingData(raw: RawBingImage | RawBiturlResponse): BingWallpaperData
         updatedAt: Date.now(),
     };
 }
-export async function fetchBingWallpaper(forceRefresh = false): Promise<BingWallpaperData> {
-    if (!forceRefresh) {
-        const cached = getCachedBingWallpaper();
-        if (cached)
-            return cached;
-    }
+
+let inFlightBingPromise: Promise<BingWallpaperData> | null = null;
+
+async function fetchBingWallpaperUncached(): Promise<BingWallpaperData> {
     const endpoints = [
         "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=en-US",
         typeof window !== "undefined" && window.location.hostname === "localhost"
@@ -120,11 +153,30 @@ export async function fetchBingWallpaper(forceRefresh = false): Promise<BingWall
     try {
         const staleRaw = settings.get("bg-bing-cache");
         if (staleRaw) {
-            const staleData: BingWallpaperData = JSON.parse(staleRaw);
-            if (staleData?.url)
+            const staleData = sanitizeCachedBingData(JSON.parse(staleRaw));
+            if (staleData)
                 return staleData;
         }
     }
     catch { }
     throw lastError || new Error("Failed to load Bing Daily Wallpaper");
+}
+
+export async function fetchBingWallpaper(forceRefresh = false): Promise<BingWallpaperData> {
+    if (!forceRefresh) {
+        const cached = getCachedBingWallpaper();
+        if (cached)
+            return cached;
+        if (inFlightBingPromise)
+            return inFlightBingPromise;
+    }
+    const promise = fetchBingWallpaperUncached().finally(() => {
+        if (inFlightBingPromise === promise) {
+            inFlightBingPromise = null;
+        }
+    });
+    if (!forceRefresh) {
+        inFlightBingPromise = promise;
+    }
+    return promise;
 }
