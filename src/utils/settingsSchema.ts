@@ -182,6 +182,7 @@ export const SETTINGS_SCHEMA = {
     "settings-perf": { key: "settings-perf", default: false, parse: bool(false), sync: true, serialize: boolSerialize },
     "settings-weather": { key: "settings-weather", default: true, parse: bool(true), sync: true, serialize: boolSerialize },
     "settings-weather-forecast": { key: "settings-weather-forecast", default: true, parse: bool(true), sync: true, serialize: boolSerialize },
+    "settings-weather-aqi": { key: "settings-weather-aqi", default: false, parse: bool(false), sync: true, serialize: boolSerialize },
     "weather-mode": { key: "weather-mode", default: "auto", parse: str<WeatherMode>("auto", ["auto", "manual"]), sync: true, serialize: passthrough },
     "weather-manual-location": {
         key: "weather-manual-location",

@@ -697,6 +697,17 @@ function buildEntries(props: Pick<SettingsSearchProps, "appearance" | "backgroun
             value: ON_OFF(general.showForecast),
         },
         {
+            id: "weather-aqi",
+            group: "General",
+            label: "Air Quality (AQI)",
+            description: "Show the AQI next to humidity and wind",
+            keywords: ["aqi", "air quality", "pollution", "air", "quality", "smog"],
+            pane: "general",
+            anchor: "weather-aqi",
+            fallbackAnchor: "gen-weather",
+            value: ON_OFF(general.showAqi),
+        },
+        {
             id: "mail-toggle",
             group: "General",
             label: "Email Shortcut",

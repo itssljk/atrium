@@ -626,6 +626,70 @@ describe("Widgets & UI Components", () => {
             });
             expect(container.querySelector('[role="dialog"]')).toBeNull();
         });
+
+        it("shows a loading whisper, then an error with a working retry", async () => {
+            await renderWeather(true);
+            expect(getCurrentPosition).toHaveBeenCalledOnce();
+            await act(async () => {});
+            expect(container.textContent).toContain("Loading weather");
+            fetchForecast.mockRejectedValue(new Error("offline"));
+            await resolvePosition(0);
+            await act(async () => {});
+            expect(container.textContent).toContain("Weather unavailable");
+            expect(container.textContent).toContain("Retry");
+
+            fetchForecast.mockResolvedValue({ json: async () => ({
+                current: { temperature_2m: 21, apparent_temperature: 20, weather_code: 0, is_day: 1, relative_humidity_2m: 45, wind_speed_10m: 10 },
+                hourly: { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] },
+                daily: { time: [], temperature_2m_max: [], temperature_2m_min: [], weather_code: [], precipitation_probability_max: [] },
+            }) });
+            await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
+            await resolvePosition(1);
+            expect(container.textContent).toContain("21°C");
+            expect(container.textContent).not.toContain("Retry");
+        });
+
+        it("reports denied location access with a retry affordance", async () => {
+            await renderWeather(true);
+            const rejectPosition = (getCurrentPosition.mock.calls[0] as unknown as [PositionCallback, (error: GeolocationPositionError) => void])[1];
+            await act(async () => rejectPosition({ code: 1, message: "denied" } as GeolocationPositionError));
+            await act(async () => {});
+            expect(container.textContent).toContain("Location access denied");
+            expect(container.querySelector("button")).not.toBeNull();
+        });
+
+        it("renders three forecast days on a data-driven temperature range with daily rain chance", async () => {
+            settings.set("weather-cached-data", JSON.stringify({
+                timestamp: Date.now(),
+                weather: {
+                    current: { temperature: 10, apparentTemperature: 9, weatherCode: 0, isDay: 1, humidity: 50, windSpeed: 5 },
+                    location: "Zurich",
+                    hourly: { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] },
+                    daily: {
+                        time: ["2025-01-01", "2025-01-02", "2025-01-03"],
+                        temperature_2m_max: [10, 20, 30],
+                        temperature_2m_min: [0, 10, 20],
+                        weather_code: [0, 2, 61],
+                        precipitation_probability_max: [10, 40, 80],
+                    },
+                },
+            }));
+            await renderWeather(true);
+            const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+            await act(async () => trigger.click());
+            const dialog = container.querySelector('[role="dialog"]')!;
+            expect(dialog.querySelectorAll("span.w-12")).toHaveLength(3);
+            const tracks = dialog.querySelectorAll<HTMLDivElement>(".h-1");
+            expect(tracks).toHaveLength(3);
+            const firstBar = tracks[0].firstElementChild as HTMLElement;
+            expect(firstBar.style.left).toBe("0%");
+            expect(parseFloat(firstBar.style.width)).toBeCloseTo(33.33, 1);
+            const thirdBar = tracks[2].firstElementChild as HTMLElement;
+            expect(parseFloat(thirdBar.style.left)).toBeCloseTo(66.67, 1);
+            expect(dialog.textContent).toContain("40%");
+            expect(dialog.textContent).toContain("80%");
+            expect(dialog.textContent).not.toContain("10%");
+        });
     });
     describe("GeneralPane city search", () => {
         const pending = new Map<string, (results: weather.GeoCityResult[]) => void>();

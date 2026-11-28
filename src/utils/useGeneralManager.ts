@@ -77,6 +77,11 @@ export function useGeneralManager() {
             return true;
         return settings.get("settings-weather-forecast") !== "false";
     });
+    const [showAqi, setShowAqiState] = useState(() => {
+        if (typeof window === "undefined")
+            return false;
+        return settings.get("settings-weather-aqi") === "true";
+    });
     const [weatherMode, setWeatherModeState] = useState<WeatherMode>(() => {
         if (typeof window === "undefined")
             return "auto";
@@ -146,6 +151,9 @@ export function useGeneralManager() {
                 case "settings-weather-forecast":
                     setShowForecastState(settings.get("settings-weather-forecast") !== "false");
                     break;
+                case "settings-weather-aqi":
+                    setShowAqiState(settings.get("settings-weather-aqi") === "true");
+                    break;
                 case "weather-mode":
                     setWeatherModeState((settings.get("weather-mode") || "auto") as WeatherMode);
                     break;
@@ -208,6 +216,10 @@ export function useGeneralManager() {
         setShowForecastState(val);
         settings.set("settings-weather-forecast", val ? "true" : "false");
     }, []);
+    const setShowAqi = useCallback((val: boolean) => {
+        setShowAqiState(val);
+        settings.set("settings-weather-aqi", val ? "true" : "false");
+    }, []);
     const setWeatherMode = useCallback((val: WeatherMode) => {
         setWeatherModeState(val);
         settings.set("weather-mode", val);
@@ -266,6 +278,8 @@ export function useGeneralManager() {
         setTempUnit,
         showForecast,
         setShowForecast,
+        showAqi,
+        setShowAqi,
         weatherMode,
         setWeatherMode,
         manualLocation,

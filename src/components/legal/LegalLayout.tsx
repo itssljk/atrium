@@ -87,7 +87,7 @@ export function LegalLayout({
 }: LegalLayoutProps) {
     return (
       <div className="relative isolate min-h-screen min-h-dvh w-full flex flex-col bg-[var(--background)] text-[var(--foreground)] transition-colors duration-300">
-        <BackgroundOverlay />
+        <BackgroundOverlay showCredits={false} />
 
         {/* Subtle obsidian reading backdrop so copy keeps high APCA contrast over any wallpaper */}
         <div
@@ -155,7 +155,7 @@ export function LegalLayout({
             </p>
 
             {/* Plain English / Full Legal Switcher */}
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+            <div className="pt-2">
               <div
                 role="group"
                 aria-label="Document reading mode"
@@ -189,11 +189,6 @@ export function LegalLayout({
                 </button>
               </div>
 
-              <p aria-live="polite" className="text-sm text-[var(--foreground)]/75 leading-snug">
-                {mode === "plain"
-                  ? "Everyday language with zero jargon — covers every single detail."
-                  : "Complete policy text with full technical and legal specifics."}
-              </p>
             </div>
           </div>
         </header>

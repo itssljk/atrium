@@ -15,7 +15,12 @@ interface Credits {
     url: string;
 }
 
-export default function BackgroundOverlay() {
+interface BackgroundOverlayProps {
+    /** Hide the wallpaper credit badge (e.g. on legal pages where it overlaps copy). */
+    showCredits?: boolean;
+}
+
+export default function BackgroundOverlay({ showCredits = true }: BackgroundOverlayProps) {
     const [mounted, setMounted] = useState(false);
     const [bgType, setBgType] = useState<string>("default");
     const [imageUrl, setImageUrl] = useState<string>("");
@@ -364,9 +369,9 @@ export default function BackgroundOverlay() {
             transform: "translateZ(0)",
         }}/>
 
-      {(credits || showQuickCycle) && (
+      {((showCredits && credits) || showQuickCycle) && (
         <div className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 mb-[var(--safe-area-bottom)] ml-[var(--safe-area-left)] z-10 pointer-events-auto animate-fade-in-up flex items-center gap-1.5">
-          {credits && (creditHref ? (
+          {showCredits && credits && (creditHref ? (
             <a
               href={creditHref}
               target="_blank"

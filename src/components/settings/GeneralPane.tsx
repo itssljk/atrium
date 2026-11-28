@@ -361,6 +361,19 @@ export default function GeneralPane({ general }: GeneralPaneProps) {
                     />
                   }
                 />
+
+                <SettingsRow
+                  anchor="weather-aqi"
+                  title="Air Quality"
+                  description="Show the AQI next to humidity and wind"
+                  control={
+                    <SettingsSwitch
+                      checked={general.showAqi}
+                      onChange={general.setShowAqi}
+                      ariaLabel="Air Quality"
+                    />
+                  }
+                />
               </div>
             )}
           </div>

@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { settings } from "@/utils/settings";
 import { getManualLocation, reverseGeocode } from "@/utils/weather";
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, Sun, Moon, Droplets, Wind, X } from "lucide-react";
+import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, CloudOff, Sun, Moon, Droplets, Wind, Leaf, X } from "lucide-react";
 
 interface WeatherCurrent {
     temperature: number;
@@ -24,12 +24,14 @@ interface WeatherDaily {
     temperature_2m_max: number[];
     temperature_2m_min: number[];
     weather_code: number[];
+    precipitation_probability_max: number[];
 }
 interface WeatherData {
     current: WeatherCurrent;
     location: string;
     hourly: WeatherHourly;
     daily: WeatherDaily;
+    airQuality?: number;
 }
 
 const WMO_CODES: Record<number, { description: string }> = {
@@ -96,6 +98,20 @@ function WeatherIcon({ code, isDay = 1, className, strokeWidth = 1.5 }: {
 
 function getDescription(code: number): string {
     return WMO_CODES[code]?.description ?? "Unknown";
+}
+
+function aqiCategory(aqi: number): string {
+    if (aqi <= 50)
+        return "Good";
+    if (aqi <= 100)
+        return "Moderate";
+    if (aqi <= 150)
+        return "Unhealthy SG";
+    if (aqi <= 200)
+        return "Unhealthy";
+    if (aqi <= 300)
+        return "Very Unhealthy";
+    return "Hazardous";
 }
 
 function formatHour(iso: string): string {
@@ -171,6 +187,8 @@ function setCachedWeather(weather: WeatherData): void {
 
 export default function WeatherWidget() {
     const [loaded, setLoaded] = useState(false);
+    const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [enabled, setEnabled] = useState(() => {
         if (typeof window === "undefined")
             return true;
@@ -180,6 +198,11 @@ export default function WeatherWidget() {
         if (typeof window === "undefined")
             return true;
         return settings.get("settings-weather-forecast") !== "false";
+    });
+    const [aqiEnabled, setAqiEnabled] = useState(() => {
+        if (typeof window === "undefined")
+            return false;
+        return settings.get("settings-weather-aqi") === "true";
     });
     const [tempUnit, setTempUnit] = useState<"celsius" | "fahrenheit">(() => {
         if (typeof window === "undefined")
@@ -197,15 +220,22 @@ export default function WeatherWidget() {
     }[]>([]);
 
     const weatherRef = useRef<WeatherData | null>(weather);
+    const aqiEnabledRef = useRef(aqiEnabled);
     const isMountedRef = useRef<boolean>(true);
     const refreshGeneration = useRef(0);
     const fetchControllerRef = useRef<AbortController | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const openedByClickRef = useRef(false);
+    const pillRef = useRef<HTMLButtonElement | null>(null);
+    const popoverRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         weatherRef.current = weather;
     }, [weather]);
+
+    useEffect(() => {
+        aqiEnabledRef.current = aqiEnabled;
+    }, [aqiEnabled]);
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -223,6 +253,9 @@ export default function WeatherWidget() {
         if (!canRefresh())
             return;
 
+        if (!weatherRef.current)
+            setStatus("loading");
+
         fetchControllerRef.current?.abort();
         const controller = new AbortController();
         fetchControllerRef.current = controller;
@@ -234,8 +267,10 @@ export default function WeatherWidget() {
             let longitude: number | null = null;
             let locName: string = "";
             if (mode === "manual") {
-                if (!manualLoc)
+                if (!manualLoc) {
+                    setStatus("idle");
                     return;
+                }
                 latitude = manualLoc.lat;
                 longitude = manualLoc.lon;
                 locName = manualLoc.name;
@@ -271,18 +306,26 @@ export default function WeatherWidget() {
                 longitude = manualLoc.lon;
                 locName = manualLoc.name;
             }
-            if (!canRefresh() || controller.signal.aborted || latitude === null || longitude === null)
+            if (!canRefresh() || controller.signal.aborted || latitude === null || longitude === null) {
+                if (latitude === null || longitude === null)
+                    setStatus("idle");
                 return;
+            }
             const params = new URLSearchParams({
                 latitude: latitude.toString(),
                 longitude: longitude.toString(),
                 current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m",
                 hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
-                daily: "temperature_2m_max,temperature_2m_min,weather_code",
-                forecast_days: "3",
+                daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max",
+                forecast_days: "7",
                 timezone: "auto",
             });
-            const [weatherRes, resolvedName] = await Promise.all([
+            const aqiRequest = aqiEnabledRef.current
+                ? fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi&timezone=auto`, { signal: controller.signal })
+                    .then((r) => (r.ok ? r.json() : null))
+                    .catch(() => null)
+                : Promise.resolve(null);
+            const [weatherRes, resolvedName, aqiRes] = await Promise.all([
                 fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal: controller.signal })
                     .then((r) => {
                         if ("ok" in r && !r.ok)
@@ -290,8 +333,13 @@ export default function WeatherWidget() {
                         return r.json();
                     }),
                 locName ? Promise.resolve(locName) : reverseGeocode(latitude, longitude, controller.signal),
+                aqiRequest,
             ]);
-            if (canRefresh() && !controller.signal.aborted && weatherRes?.current) {
+            if (!weatherRes?.current) {
+                throw new Error("Weather response is missing current conditions");
+            }
+            if (canRefresh() && !controller.signal.aborted) {
+                const usAqi = aqiRes?.current?.us_aqi;
                 const nextWeather: WeatherData = {
                     current: {
                         temperature: Math.round(weatherRes.current.temperature_2m),
@@ -314,17 +362,26 @@ export default function WeatherWidget() {
                         temperature_2m_max: weatherRes.daily?.temperature_2m_max ?? [],
                         temperature_2m_min: weatherRes.daily?.temperature_2m_min ?? [],
                         weather_code: weatherRes.daily?.weather_code ?? [],
+                        precipitation_probability_max: weatherRes.daily?.precipitation_probability_max ?? [],
                     },
+                    ...(Number.isFinite(usAqi) ? { airQuality: Math.round(usAqi) } : {}),
                 };
                 setWeather(nextWeather);
                 setCachedWeather(nextWeather);
+                setStatus("idle");
+                setErrorMsg(null);
             }
         }
         catch (error) {
             if (controller.signal.aborted || ((error instanceof DOMException || error instanceof Error) && error.name === "AbortError"))
                 return;
-            if (canRefresh() && error && typeof error === "object" && "code" in error && error.code === 1) {
+            const denied = !!(error && typeof error === "object" && "code" in error && (error as { code: unknown }).code === 1);
+            if (denied) {
                 settings.set("weather-location-granted", "false");
+            }
+            if (canRefresh()) {
+                setStatus("error");
+                setErrorMsg(denied ? "Location access denied" : "Weather unavailable");
             }
         }
     }, []);
@@ -370,7 +427,7 @@ export default function WeatherWidget() {
             const manualLoc = getManualLocation();
             if (mode === "manual") {
                 if (manualLoc && active && (!weatherRef.current || isWeatherCacheStale())) {
-                    await loadWeather();
+                    void loadWeather();
                 }
                 if (active)
                     setLoaded(true);
@@ -397,12 +454,12 @@ export default function WeatherWidget() {
             }
             if (shouldLoad && active) {
                 if (!weatherRef.current || isWeatherCacheStale()) {
-                    await loadWeather();
+                    void loadWeather();
                 }
             }
             else if (manualLoc && active) {
                 if (!weatherRef.current || isWeatherCacheStale()) {
-                    await loadWeather();
+                    void loadWeather();
                 }
             }
             if (active)
@@ -450,6 +507,13 @@ export default function WeatherWidget() {
                 setShowForecast(false);
             }
         };
+        const handleAqiSettingUpdate = () => {
+            const newValue = settings.get("settings-weather-aqi") === "true";
+            setAqiEnabled(newValue);
+            if (newValue && weatherRef.current?.airQuality === undefined) {
+                void loadWeather();
+            }
+        };
         const unsubscribe = settings.subscribe((key) => {
             if (key === "settings-weather")
                 handleUpdate(false);
@@ -459,6 +523,8 @@ export default function WeatherWidget() {
                 handleTempUnitUpdate();
             if (key === "settings-weather-forecast")
                 handleForecastSettingUpdate();
+            if (key === "settings-weather-aqi")
+                handleAqiSettingUpdate();
         });
         return () => {
             active = false;
@@ -497,12 +563,36 @@ export default function WeatherWidget() {
         };
     }, [showForecast]);
 
+    useEffect(() => {
+        if (showForecast && openedByClickRef.current) {
+            popoverRef.current?.focus();
+        }
+    }, [showForecast]);
+
     if (!loaded || !enabled)
         return null;
 
     if (!weather) {
+        const ghostClasses = "animate-fade-in-up flex items-center gap-1.5 text-[var(--foreground)]/40 hover:text-[var(--foreground)]/70 text-[13px] font-light tracking-wide weather-text pointer-events-auto transition-colors duration-200 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2 py-1 -mx-2 -my-1";
+        if (status === "loading") {
+            return (<div className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none">
+        <span role="status" aria-live="polite" className={ghostClasses + " cursor-default"}>
+          <CloudSun className="w-3.5 h-3.5 shrink-0 animate-pulse" strokeWidth={1.5}/>
+          <span className="animate-pulse">Loading weather…</span>
+        </span>
+      </div>);
+        }
+        if (status === "error" && errorMsg) {
+            return (<div className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none">
+        <button type="button" onClick={() => void loadWeather()} className={ghostClasses} aria-label={`Weather unavailable: ${errorMsg}. Click to retry`}>
+          <CloudOff className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5}/>
+          <span>{errorMsg}</span>
+          <span className="text-[var(--accent)]">&middot; Retry</span>
+        </button>
+      </div>);
+        }
         return (<div className="fixed top-0 left-0 z-40 p-6 sm:p-12 pt-[max(1.5rem,var(--safe-area-top))] pl-[max(1.5rem,var(--safe-area-left))] select-none pointer-events-none">
-        <button type="button" onClick={loadWeather} className="animate-fade-in-up flex items-center gap-1.5 text-[var(--foreground)]/40 hover:text-[var(--foreground)]/70 text-[13px] font-light tracking-wide weather-text pointer-events-auto transition-colors duration-200 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2 py-1 -mx-2 -my-1" title="Click to load weather (or set city in settings)" aria-label="Load weather">
+        <button type="button" onClick={() => void loadWeather()} className={ghostClasses} aria-label="Show weather (or set a city in settings)">
           <CloudSun className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5}/>
           <span>Show Weather</span>
         </button>
@@ -513,6 +603,28 @@ export default function WeatherWidget() {
     const displayWind = (kmh: number) => tempUnit === "fahrenheit"
         ? `${Math.round(kmh * 0.621371)} mph`
         : `${Math.round(kmh)} km/h`;
+
+    const precipHours = (weather.hourly.time ?? [])
+        .map((iso, i) => ({
+            iso,
+            precip: weather.hourly.precipitation_probability ? weather.hourly.precipitation_probability[i] : 0,
+        }))
+        .filter((h) => new Date(h.iso).getTime() >= Date.now() - 30 * 60 * 1000)
+        .slice(0, 12)
+        .filter((h) => Number.isFinite(h.precip));
+    const precipPeak = precipHours.reduce((max, h) => Math.max(max, h.precip), 0);
+
+    const forecastDays = weather.daily.time.slice(0, 7).map((day, index) => ({
+        day,
+        index,
+        min: weather.daily.temperature_2m_min[index],
+        max: weather.daily.temperature_2m_max[index],
+        code: weather.daily.weather_code[index],
+        precip: weather.daily.precipitation_probability_max?.[index],
+    })).filter((d) => d.min !== undefined && d.max !== undefined);
+    const domainMin = forecastDays.length ? Math.min(...forecastDays.map((d) => d.min)) : 0;
+    const domainMax = forecastDays.length ? Math.max(...forecastDays.map((d) => d.max)) : 0;
+    const domainSpan = Math.max(domainMax - domainMin, 1);
 
     const populateForecastHours = () => {
         const nowMs = Date.now();
@@ -535,12 +647,17 @@ export default function WeatherWidget() {
         if (byClick)
             openedByClickRef.current = true;
         populateForecastHours();
+        if (isWeatherCacheStale())
+            void loadWeather();
         setShowForecast(true);
     };
 
     const closeForecast = () => {
         openedByClickRef.current = false;
         setShowForecast(false);
+        if (popoverRef.current && popoverRef.current.contains(document.activeElement)) {
+            pillRef.current?.focus();
+        }
     };
 
     const toggleForecast = () => {
@@ -557,7 +674,7 @@ export default function WeatherWidget() {
                 setShowForecast(false);
         }}>
 
-      <button type="button" onClick={toggleForecast} aria-expanded={showForecast} aria-haspopup="dialog" aria-label={`Weather: ${displayTemp(weather.current.temperature)} degrees, ${getDescription(weather.current.weatherCode)} in ${weather.location || "current location"}`} className="animate-fade-in-up group/weather flex items-center gap-1.5 text-[var(--foreground)]/50 hover:text-[var(--foreground)]/80 focus-visible:text-[var(--foreground)]/90 text-[13px] font-light tracking-wide weather-text pointer-events-auto cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 hover:bg-[var(--foreground)]/5 outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2.5 py-1.5 sm:py-1 -mx-2 -my-1">
+      <button ref={pillRef} type="button" onClick={toggleForecast} aria-expanded={showForecast} aria-haspopup="dialog" aria-label={`Weather: ${displayTemp(weather.current.temperature)} degrees, ${getDescription(weather.current.weatherCode)} in ${weather.location || "current location"}`} className="animate-fade-in-up group/weather flex items-center gap-1.5 text-[var(--foreground)]/50 hover:text-[var(--foreground)]/80 focus-visible:text-[var(--foreground)]/90 text-[13px] font-light tracking-wide weather-text pointer-events-auto cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 hover:bg-[var(--foreground)]/5 outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] rounded-lg px-2.5 py-1.5 sm:py-1 -mx-2 -my-1">
         <WeatherIcon code={weather.current.weatherCode} isDay={weather.current.isDay} className="w-3.5 h-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover/weather:scale-120 group-hover/weather:-rotate-6 text-[var(--accent)]" strokeWidth={1.5}/>
         <span className="tabular-nums">
           {displayTemp(weather.current.temperature)}°{tempUnit === "fahrenheit" ? "F" : "C"}
@@ -570,8 +687,15 @@ export default function WeatherWidget() {
           </span>)}
       </button>
 
-      {forecastEnabled && showForecast && (<div role="dialog" aria-label="Weather forecast" className="absolute left-6 sm:left-12 top-14 sm:top-18 z-50 pointer-events-auto animate-liquid-drop max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-auto max-sm:bottom-[max(1rem,var(--safe-area-bottom))] max-sm:w-auto">
-          <div className="rounded-2xl glass-dropdown p-4 min-w-[280px] max-w-[340px] max-sm:min-w-0 max-sm:w-full flex flex-col gap-3 shadow-2xl backdrop-blur-2xl">
+      {forecastEnabled && showForecast && (<div ref={popoverRef} tabIndex={-1} role="dialog" aria-label="Weather forecast" className="absolute left-6 sm:left-12 top-14 sm:top-18 z-50 pointer-events-auto outline-none animate-liquid-drop max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-auto max-sm:bottom-[max(1rem,var(--safe-area-bottom))] max-sm:w-auto">
+          <div className="relative overflow-hidden rounded-2xl glass-dropdown p-4 min-w-[280px] max-w-[340px] max-sm:min-w-0 max-sm:w-full flex flex-col gap-3 shadow-2xl backdrop-blur-2xl">
+          <div aria-hidden="true" className="weather-ambient">
+            <div className="weather-ambient-blob weather-ambient-blob-1"/>
+            <div className="weather-ambient-blob weather-ambient-blob-2"/>
+            {precipPeak >= 30 && (<div className="weather-ambient-drizzle">
+              {Array.from({ length: 9 }).map((_, i) => (<span key={i}/>))}
+            </div>)}
+          </div>
 
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-col min-w-0">
@@ -614,19 +738,38 @@ export default function WeatherWidget() {
             })}
             </div>
 
+            {precipPeak >= 5 && (<>
+                <div className="h-[1px] w-full bg-[var(--divider)]"/>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[9px] font-mono uppercase tracking-[0.15em] text-[var(--foreground)]/45">
+                      Rain · Next 12h
+                    </span>
+                    <span className="text-[9px] font-mono uppercase tracking-[0.15em] text-[var(--foreground)]/45">
+                      Peak {precipPeak}%
+                    </span>
+                  </div>
+                  <div className="flex items-end gap-1 h-8 px-0.5">
+                    {precipHours.map((h) => (<div key={h.iso} className="flex-1 h-full flex items-end rounded-sm bg-[var(--foreground)]/[0.06] overflow-hidden">
+                        <div className="w-full rounded-sm bg-[var(--accent)]/45" style={{ height: `${h.precip > 0 ? Math.max(h.precip, 6) : 2}%` }}/>
+                      </div>))}
+                  </div>
+                  <div className="flex items-center justify-between px-0.5 text-[8px] font-mono uppercase tracking-[0.15em] text-[var(--foreground)]/30">
+                    <span>Now</span>
+                    <span>+12h</span>
+                  </div>
+                </div>
+              </>)}
+
             {weather.daily.time.length > 0 && (<>
                 <div className="h-[1px] w-full bg-[var(--divider)]"/>
-                <div className="flex flex-col gap-2">
-                  {weather.daily.time.slice(0, 2).map((day, i) => {
-                    const max = weather.daily.temperature_2m_max[i];
-                    const min = weather.daily.temperature_2m_min[i];
-                    const rawStart = Math.max(0, Math.min(100, ((min + 10) / 45) * 100));
-                    const rawEnd = Math.max(rawStart + 8, Math.min(100, ((max + 10) / 45) * 100));
-                    const leftPct = Math.min(92, rawStart);
-                    const rightPct = Math.max(0, 100 - Math.max(leftPct + 8, rawEnd));
+                <div className="flex flex-col gap-2 max-sm:max-h-[38dvh] max-sm:overflow-y-auto scrollbar-none">
+                  {forecastDays.map(({ day, index, min, max, code, precip }) => {
+                    const leftPct = ((min - domainMin) / domainSpan) * 100;
+                    const widthPct = Math.max(((max - min) / domainSpan) * 100, 6);
                     return (<div key={day} className="flex items-center justify-between text-[11px] hover:bg-[var(--foreground)]/4 rounded-lg px-1.5 py-0.5 -mx-1.5 transition-colors duration-200">
-                        <span className="font-medium text-[var(--foreground)]/70 w-12">
-                          {i === 0 ? "Today" : formatDay(day)}
+                        <span className="font-medium text-[var(--foreground)]/70 w-12 shrink-0">
+                          {index === 0 ? "Today" : formatDay(day)}
                         </span>
                         <div className="flex items-center gap-2 flex-1 justify-center max-w-[140px] px-2">
                           <span className="tabular-nums font-mono text-[10px] text-[var(--foreground)]/45 w-7 text-right">
@@ -635,30 +778,38 @@ export default function WeatherWidget() {
                           <div className="h-1 flex-1 rounded-full bg-[var(--foreground)]/10 overflow-hidden relative">
                             <div className="absolute top-0 bottom-0 rounded-full bg-[var(--accent)]/50 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]" style={{
                             left: `${leftPct}%`,
-                            right: `${rightPct}%`,
+                            width: `${widthPct}%`,
                         }}/>
                           </div>
                           <span className="tabular-nums font-mono text-[10px] text-[var(--foreground)]/85 w-7 text-left">
                             {displayTemp(max)}°
                           </span>
                         </div>
-                        <WeatherIcon code={weather.daily.weather_code[i]} className="w-3.5 h-3.5 shrink-0 text-[var(--foreground)]/75" strokeWidth={1.5}/>
+                        {precip !== undefined && precip !== null && precip >= 15 ? (<span className="w-10 shrink-0 flex items-center justify-end gap-0.5 text-[9px] font-mono font-medium text-[var(--accent)] tracking-tight">
+                            <Droplets className="w-2 h-2 shrink-0" strokeWidth={2}/>
+                            {Math.round(precip)}%
+                          </span>) : (<span className="w-10 shrink-0"/>) }
+                        <WeatherIcon code={code} className="w-3.5 h-3.5 shrink-0 text-[var(--foreground)]/75" strokeWidth={1.5}/>
                       </div>);
                 })}
                 </div>
               </>)}
 
-            {(weather.current.humidity > 0 || weather.current.windSpeed > 0) && (<>
+            {(weather.current.humidity > 0 || weather.current.windSpeed > 0 || (aqiEnabled && weather.airQuality !== undefined)) && (<>
                 <div className="h-[1px] w-full bg-[var(--divider)]"/>
-                <div className="flex items-center justify-between text-[10px] font-mono tracking-[0.12em] uppercase text-[var(--foreground)]/40 px-0.5">
-                  <span className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] font-mono tracking-[0.12em] uppercase text-[var(--foreground)]/40 px-0.5">
+                  {weather.current.humidity > 0 && (<span className="flex items-center gap-1">
                     <Droplets className="w-2.5 h-2.5 text-[var(--accent)]" strokeWidth={1.5}/>
                     Humidity {weather.current.humidity}%
-                  </span>
-                  <span className="flex items-center gap-1">
+                  </span>)}
+                  {weather.current.windSpeed > 0 && (<span className="flex items-center gap-1">
                     <Wind className="w-2.5 h-2.5 text-[var(--accent)]" strokeWidth={1.5}/>
                     Wind {displayWind(weather.current.windSpeed)}
-                  </span>
+                  </span>)}
+                  {aqiEnabled && weather.airQuality !== undefined && (<span className="flex items-center gap-1">
+                    <Leaf className="w-2.5 h-2.5 text-[var(--accent)]" strokeWidth={1.5}/>
+                    AQI {weather.airQuality} · {aqiCategory(weather.airQuality)}
+                  </span>)}
                 </div>
               </>)}
           </div>
