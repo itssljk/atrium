@@ -68,7 +68,7 @@ To create a versioned ZIP for distribution (including the project license and at
 npm run build:extension
 ```
 
-The build produces static files with no inline scripts and Manifest V3 assets for Firefox. Some optional features require network access to services listed in the in-app Privacy Policy and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
+The build produces static files with no inline scripts and Manifest V3 assets for Firefox. It also creates a versioned `atrium-<version>-source/` folder and `atrium-<version>-source.zip` for Firefox source review. Some optional features require network access to services listed in the in-app Privacy Policy and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
 
 ## Contributors
 
