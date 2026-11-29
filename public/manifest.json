@@ -26,6 +26,7 @@
     "https://duckduckgo.com/*",
     "https://search.brave.com/*",
     "https://api.open-meteo.com/*",
+    "https://air-quality-api.open-meteo.com/*",
     "https://geocoding-api.open-meteo.com/*",
     "https://api.bigdatacloud.net/*",
     "https://nominatim.openstreetmap.org/*",

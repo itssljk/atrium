@@ -1,19 +1,14 @@
 "use client";
 import { useState, useRef, useMemo, useEffect, useId, useCallback } from "react";
-import {
-    Trash2,
-    Plus,
-    ArrowUp,
-    ArrowDown,
-    Pencil,
-    X,
-    ShieldCheck,
-    Leaf,
-    Eye,
-    Wrench,
-    Search,
-    ChevronRight,
-} from "lucide-react";
+import { ShieldCheck, Leaf, Eye, Wrench } from "lucide-react";
+import TrashIcon from "@/components/icons/trash.svg?react";
+import PlusIcon from "@/components/icons/plus.svg?react";
+import PencilIcon from "@/components/icons/pencil.svg?react";
+import X from "@/components/icons/x.svg?react";
+import ArrowUp from "@/components/icons/arrow-up.svg?react";
+import ArrowDown from "@/components/icons/arrow-down.svg?react";
+import Search from "@/components/icons/search.svg?react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
 import { SEARCH_BANGS, faviconUrl } from "@/config/searchEngines";
 import { CUSTOM_ENGINE_MAX, CUSTOM_BANGS_MAX, type CustomEngine, type CustomBang } from "@/settings/types";
 import {
@@ -403,7 +398,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                   disabled={search.customEngines.length >= CUSTOM_ENGINE_MAX}
                   className="inline-flex items-center gap-1 h-8 sm:h-7 px-2.5 text-xs font-medium bg-[var(--accent)] text-[var(--background)] hover:opacity-90 disabled:opacity-40 rounded-lg transition-opacity cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5"/> Add Engine
+                  <PlusIcon className="w-3.5 h-3.5"/> Add Engine
                 </button>
               </div>
             }
@@ -436,7 +431,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                             aria-label={`Delete ${engine.name}`}
                             title={`Delete ${engine.name}`}
                           >
-                            <Trash2 aria-hidden="true" className="w-3.5 h-3.5"/>
+                            <TrashIcon aria-hidden="true" className="w-3.5 h-3.5"/>
                           </button>
                         ) : undefined,
                     });
@@ -498,7 +493,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                                 aria-label={`Edit ${engine.name}`}
                                 className={`${actionBtnCls} hover:text-[var(--accent)]`}
                               >
-                                <Pencil className="w-3.5 h-3.5"/>
+                                <PencilIcon className="w-3.5 h-3.5"/>
                               </button>
                               {!isSel && (
                                 <button
@@ -512,7 +507,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                                   title={`Delete ${engine.name}`}
                                   className={`${actionBtnCls} hover:text-rose-400 hover:bg-rose-500/10`}
                                 >
-                                  <Trash2 aria-hidden="true" className="w-3.5 h-3.5"/>
+                                  <TrashIcon aria-hidden="true" className="w-3.5 h-3.5"/>
                                 </button>
                               )}
                             </>
@@ -533,7 +528,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <span className="w-7 h-7 rounded-lg border border-dashed border-[var(--divider)] group-hover:border-[var(--accent)]/60 flex items-center justify-center text-[var(--foreground)]/55 group-hover:text-[var(--accent)] transition-colors shrink-0">
-                    <Plus className="w-3.5 h-3.5"/>
+                    <PlusIcon className="w-3.5 h-3.5"/>
                   </span>
                   <span className="flex flex-col min-w-0">
                     <span className="text-[13px] font-medium text-[var(--foreground)]/85 group-hover:text-[var(--foreground)]">
@@ -597,7 +592,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                   disabled={search.customBangs.length >= CUSTOM_BANGS_MAX}
                   className="inline-flex items-center gap-1 h-8 sm:h-7 px-2.5 text-xs font-medium bg-[var(--accent)] text-[var(--background)] hover:opacity-90 disabled:opacity-40 rounded-lg transition-opacity cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5"/> Add Bang
+                  <PlusIcon className="w-3.5 h-3.5"/> Add Bang
                 </button>
               </div>
             }
@@ -659,7 +654,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                           aria-label={`Edit ${b.name}`}
                           className={`${actionBtnCls} hover:text-[var(--accent)]`}
                         >
-                          <Pencil className="w-3.5 h-3.5"/>
+                          <PencilIcon className="w-3.5 h-3.5"/>
                         </button>
                         <button
                           type="button"
@@ -667,7 +662,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                           aria-label={`Delete ${b.name}`}
                           className={`${actionBtnCls} hover:text-rose-400`}
                         >
-                          <Trash2 className="w-3.5 h-3.5"/>
+                          <TrashIcon className="w-3.5 h-3.5"/>
                         </button>
                       </div>
                     </div>
@@ -894,7 +889,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                 disabled={search.customBangs.length >= CUSTOM_BANGS_MAX}
                 className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium bg-[var(--accent)] text-[var(--background)] hover:opacity-90 disabled:opacity-40 rounded-lg cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5"/> Add Bang
+                <PlusIcon className="w-3.5 h-3.5"/> Add Bang
               </button>
             </div>
           }
@@ -982,7 +977,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                           title={`Edit ${b.name}`}
                           className={`${actionBtnCls} hover:text-[var(--accent)]`}
                         >
-                          <Pencil className="w-3.5 h-3.5"/>
+                          <PencilIcon className="w-3.5 h-3.5"/>
                         </button>
                         <button
                           type="button"
@@ -991,7 +986,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                           title={`Delete ${b.name}`}
                           className={`${actionBtnCls} hover:text-rose-400`}
                         >
-                          <Trash2 className="w-3.5 h-3.5"/>
+                          <TrashIcon className="w-3.5 h-3.5"/>
                         </button>
                       </div>
                     </div>
@@ -1044,7 +1039,7 @@ export default function SearchPane({ search, drawerOpen }: SearchPaneProps) {
                         title={`Delete ${b.name} shortcut`}
                         className={`${actionBtnCls} hover:text-rose-400 shrink-0 ml-2`}
                       >
-                        <Trash2 className="w-3.5 h-3.5"/>
+                        <TrashIcon className="w-3.5 h-3.5"/>
                       </button>
                     </div>
                   ))}

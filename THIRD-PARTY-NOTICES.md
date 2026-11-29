@@ -50,9 +50,10 @@ package's license and include required notices when redistributing.
 
 ## External Services (client-side, attribution and data handling)
 
-- **Open-Meteo** (`api.open-meteo.com`, `geocoding-api.open-meteo.com`):
-  weather forecasts and manual city search. Forecast coordinates or the typed
-  city query are sent as needed. The service data is available under CC BY 4.0:
+- **Open-Meteo** (`api.open-meteo.com`, `air-quality-api.open-meteo.com`, `geocoding-api.open-meteo.com`):
+  weather forecasts, optional air quality index (US AQI) readings, and manual
+  city search. Forecast coordinates or the typed city query are sent as needed.
+  The service data is available under CC BY 4.0:
   https://open-meteo.com/
 - **BigDataCloud** (`api.bigdatacloud.net`): reverse-geocoding coordinates
   and requested language to a place name.

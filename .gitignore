@@ -41,8 +41,11 @@ desktop.ini
 .vite/
 .eslintcache
 
-# Local AI-assistant instructions (kept locally, not published)
+# Local AI-assistant instructions & skills (kept locally, not published)
 AGENTS.md
+.agents/
+.claude/
+skills-lock.json
 
 # web-ext local artifacts
 web-ext-artifacts/

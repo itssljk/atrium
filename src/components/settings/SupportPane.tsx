@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Scale, ShieldCheck, PenLine, Download, Upload, RotateCcw, ExternalLink, ChevronRight, Compass } from "lucide-react";
+import { Scale, ShieldCheck, PenLine, Download, Upload, RotateCcw, Compass } from "lucide-react";
+import ExternalLink from "@/components/icons/external-link.svg?react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
 import Link from "@/components/core/Link";
 import { contributors } from "@/config/contributors";
 import { siteConfig } from "@/config/site";

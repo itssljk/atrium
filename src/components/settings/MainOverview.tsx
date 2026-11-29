@@ -4,10 +4,10 @@ import {
     Image as ImageIcon,
     Globe,
     LayoutGrid,
-    SlidersHorizontal,
     Archive,
-    ChevronDown,
 } from "lucide-react";
+import SlidersHorizontal from "@/components/icons/sliders-horizontal.svg?react";
+import ChevronDown from "@/components/icons/chevron-down.svg?react";
 import Link from "@/components/core/Link";
 import { ACCENT_PRESETS } from "@/utils/accent";
 import { findCuratedWallpaperByUrl, isAsciiWallpaperUrl } from "@/utils/backgrounds";
@@ -143,7 +143,7 @@ export default function MainOverview({
           </div>
           <div onPointerEnter={() => onPrefetchPane?.("general")}>
             <SettingsNavRow
-              icon={<SlidersHorizontal className="w-4 h-4" strokeWidth={1.75} />}
+              icon={<SlidersHorizontal className="w-4 h-4" />}
               title="General & Widgets"
               summary={generalSummary}
               onClick={() => onNavigate("general")}

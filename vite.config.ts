@@ -2,6 +2,7 @@ import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import type { ClientRequest } from "node:http";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import svgr from "vite-plugin-svgr";
 import path from "path";
 import { THEME_BOOT_SCRIPT } from "./src/themeBoot";
 
@@ -56,7 +57,7 @@ function themeBootDevPlugin(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [tailwindcss(), react(), themeBootPlugin(), themeBootDevPlugin()],
+  plugins: [tailwindcss(), react(), svgr(), themeBootPlugin(), themeBootDevPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

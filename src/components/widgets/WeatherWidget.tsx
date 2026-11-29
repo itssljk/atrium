@@ -2,7 +2,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { settings } from "@/utils/settings";
 import { getManualLocation, reverseGeocode } from "@/utils/weather";
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, CloudOff, Sun, Moon, Droplets, Wind, Leaf, X } from "lucide-react";
+import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, CloudMoon, CloudOff, Sun, Moon, Droplets, Wind, Leaf } from "lucide-react";
+import X from "@/components/icons/x.svg?react";
 
 interface WeatherCurrent {
     temperature: number;

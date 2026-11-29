@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronLeft, BookOpen, Scale, ExternalLink } from "lucide-react";
+import { BookOpen, Scale } from "lucide-react";
+import ChevronLeft from "@/components/icons/chevron-left.svg?react";
+import ExternalLink from "@/components/icons/external-link.svg?react";
 import Link from "@/components/core/Link";
 import BackgroundOverlay from "@/components/widgets/BackgroundOverlay";
 import { siteConfig } from "@/config/site";

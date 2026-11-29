@@ -34,10 +34,10 @@ const THIRD_PARTY_SERVICES = [
         when: "While typing in the search bar with Google, DuckDuckGo, or Brave selected (Ecosia, Startpage & custom engines do not send live suggestions)",
     },
     {
-        feature: "Weather Forecasts",
-        provider: "Open-Meteo (api.open-meteo.com)",
+        feature: "Weather Forecasts & Air Quality",
+        provider: "Open-Meteo (api.open-meteo.com, air-quality-api.open-meteo.com)",
         dataSent: "Latitude & longitude coordinates",
-        when: "When Weather is on and location permission is granted or a manual city is saved (auto-refreshes when >20 min stale)",
+        when: "When Weather is on and location permission is granted or a manual city is saved (AQI is requested only when Show Air Quality is enabled; auto-refreshes when >20 min stale)",
     },
     {
         feature: "Location Name Lookup",
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
             ? "Here is exactly what Atrium keeps on your device, what talks to outside services, and how you stay in control."
             : "How Atrium handles local storage, optional browser sync, and direct third-party service requests."
         }
-        lastUpdated="November 22, 2026"
+        lastUpdated="November 29, 2026"
         mode={mode}
         onModeChange={setMode}
         toc={TOC}
@@ -130,7 +130,7 @@ export default function PrivacyPage() {
               </span>
               <ul className="list-disc pl-4 flex flex-col gap-1.5 text-[15px] text-[var(--foreground)]/85 leading-relaxed">
                 <li>Search queries &amp; live suggestions (while typing)</li>
-                <li>Weather forecasts &amp; city lookups</li>
+                <li>Weather forecasts, optional AQI &amp; city lookups</li>
                 <li>Auto-fetched shortcut icons (by domain)</li>
                 <li>Extension quotes &amp; online wallpapers</li>
               </ul>
@@ -303,7 +303,7 @@ export default function PrivacyPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Geolocation API (runtime prompt):</strong> Requested only when Weather is active in Automatic mode. Browser permission controls whether coordinates are exposed; revoking permission stops geolocation reads.
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Explicitly limited in <LegalCode>manifest.json</LegalCode> to <LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>picsum.photos</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, and <LegalCode>zenquotes.io</LegalCode>.
+                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Explicitly limited in <LegalCode>manifest.json</LegalCode> to <LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>air-quality-api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>picsum.photos</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, and <LegalCode>zenquotes.io</LegalCode>.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">Static web hosting:</strong> Hosted web deployments serve static assets through a web hosting provider (e.g., GitHub Pages or a self-hosted server), which may record standard HTTP access logs under that host&apos;s own privacy policy.

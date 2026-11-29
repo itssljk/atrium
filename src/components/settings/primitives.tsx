@@ -1,7 +1,9 @@
 "use client";
 import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Pipette, Sparkles, X } from "lucide-react";
+import { Pipette, Sparkles } from "lucide-react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
+import X from "@/components/icons/x.svg?react";
 import { ACCENT_PRESETS, hexToHsl } from "@/utils/accent";
 
 const CustomPickerPanel = lazy(() => import("@/components/shared/CustomPickerPanel"));

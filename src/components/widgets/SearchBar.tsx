@@ -1,7 +1,12 @@
 "use client";
 import { useEffect, useId, useRef, useState, useCallback, useMemo } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
-import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
+import Check from "@/components/icons/check.svg?react";
+import ChevronDown from "@/components/icons/chevron-down.svg?react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
+import Search from "@/components/icons/search.svg?react";
+import SlidersHorizontal from "@/components/icons/sliders-horizontal.svg?react";
+import X from "@/components/icons/x.svg?react";
 import { openSettingsDrawer } from "@/utils/useSettingsDrawer";
 import { settings } from "@/utils/settings";
 import { ENGINES, getEngines, fetchSuggestionsForEngine, supportsRemoteSuggestions, faviconUrl, parseSearchQuery, detectBang, getBangSuggestions, loadCustomBangs, loadDeletedBangs, DEFAULT_WEB_ENGINE_ID, type SearchEngine } from "@/config/searchEngines";
@@ -609,7 +614,7 @@ export default function SearchBar() {
                         </span>
                       )}
                       {isSelected && (
-                        <Check aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" strokeWidth={2.25} />
+                        <Check aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
                       )}
                     </button>
                   );
@@ -624,7 +629,7 @@ export default function SearchBar() {
                 className="w-full flex items-center justify-between gap-2 px-3 max-sm:py-3 py-2 rounded-xl text-left text-xs text-[var(--foreground)]/70 hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--foreground)]"
               >
                 <span className="flex items-center gap-2">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent)]" />
                   <span className="font-medium">Manage engines&hellip;</span>
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 opacity-55" />

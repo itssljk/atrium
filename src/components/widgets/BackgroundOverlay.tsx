@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import ChevronLeft from "@/components/icons/chevron-left.svg?react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
 import { getBackgroundBlob, DEFAULT_BG_SETTINGS } from "@/utils/backgroundDb";
 import { findCuratedWallpaperByUrl, isAsciiWallpaperUrl } from "@/utils/backgrounds";
 import { settings } from "@/utils/settings";

@@ -2,7 +2,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
 import { settings } from "@/utils/settings";
 import { normalizeAccent } from "@/utils/accent";
-import { applyAccentAttributes, applyGlowAttribute } from "@/utils/useAppearanceManager";
+import { applyAccentAttributes, applyGlowAttribute, useAppearanceManager } from "@/utils/useAppearanceManager";
 import { installFaviconSync } from "@/utils/favicon";
 import { REDUCED_MOTION_QUERY } from "@/themeBoot";
 interface ThemeContextType {
@@ -12,6 +12,10 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export function ThemeProvider({ children }: {
     children: React.ReactNode;
 }) {
+    // Wallpaper changes must refresh auto accents even before the lazily
+    // mounted preferences drawer has been opened.
+    useAppearanceManager();
+
     useLayoutEffect(() => {
         const preference = window.matchMedia?.(REDUCED_MOTION_QUERY);
         const syncMotion = () => {

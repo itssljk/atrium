@@ -1,6 +1,6 @@
 "use client";
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Pencil } from "lucide-react";
+import Pencil from "@/components/icons/pencil.svg?react";
 import { useSettingsDrawer } from "@/utils/useSettingsDrawer";
 
 const importPreferencesDrawer = () => import("@/components/widgets/PreferencesDrawer");

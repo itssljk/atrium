@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef, useId, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { MapPin, X, Search, Loader2 } from "lucide-react";
+import { MapPin, Loader2 } from "lucide-react";
+import X from "@/components/icons/x.svg?react";
+import Search from "@/components/icons/search.svg?react";
 import { searchCities, type GeoCityResult } from "@/utils/weather";
 import {
     SettingsRow,

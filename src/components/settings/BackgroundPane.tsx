@@ -6,15 +6,16 @@ import {
     Image as ImageIcon,
     Upload,
     Link as LinkIcon,
-    ExternalLink,
     RotateCw,
     Loader2,
     Check,
-    Trash2,
-    ChevronLeft,
-    ChevronRight,
     Shuffle,
 } from "lucide-react";
+import ExternalLink from "@/components/icons/external-link.svg?react";
+import ChevronLeft from "@/components/icons/chevron-left.svg?react";
+import ChevronRight from "@/components/icons/chevron-right.svg?react";
+import TrashIcon from "@/components/icons/trash.svg?react";
+import CheckIcon from "@/components/icons/check.svg?react";
 import {
     ALIM_DESIGNER_CREDIT,
     ASCII_BACKGROUNDS,
@@ -249,7 +250,7 @@ export default function BackgroundPane({ background, appearance }: BackgroundPan
                         />
                         {isSelected && (
                           <div className="absolute inset-0 bg-[#030307]/50 flex items-center justify-center">
-                            <Check className="w-4 h-4 text-[var(--accent)]" strokeWidth={2.5}/>
+                            <CheckIcon className="w-4 h-4 text-[var(--accent)]"/>
                           </div>
                         )}
                       </button>
@@ -450,7 +451,7 @@ export default function BackgroundPane({ background, appearance }: BackgroundPan
                               />
                               {isSelected && (
                                 <div className="absolute inset-0 bg-[#030307]/50 flex items-center justify-center">
-                                  <Check className="w-4 h-4 text-[var(--accent)]" strokeWidth={2.5}/>
+                                  <CheckIcon className="w-4 h-4 text-[var(--accent)]"/>
                                 </div>
                               )}
                             </button>
@@ -546,7 +547,7 @@ export default function BackgroundPane({ background, appearance }: BackgroundPan
                       onClick={background.removeUpload}
                       className="h-10 sm:h-8 px-3.5 rounded-full bg-rose-500/90 hover:bg-rose-500 text-[var(--foreground)] transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium"
                     >
-                      <Trash2 className="w-3.5 h-3.5"/> Clear Upload
+                      <TrashIcon className="w-3.5 h-3.5"/> Clear Upload
                     </button>
                   </div>
                 </div>

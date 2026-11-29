@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BackgroundOverlay from "./BackgroundOverlay";
+import { ThemeProvider } from "@/components/core/ThemeProvider";
 import { ALIM_DESIGNER_CREDIT, ASCII_BACKGROUNDS } from "@/utils/backgrounds";
 import { settings } from "@/utils/settings";
 import { resetAutoCycleSession } from "@/utils/wallpaperCycle";
@@ -133,8 +134,9 @@ describe("wallpaper browser tint", () => {
         expect(settings.get("bg-curated-url")).toBe(ASCII_BACKGROUNDS[0].url);
     });
 
-    it("auto-cycles ASCII wallpaper once on mount when bg-cycle-mode is 'new-tab'", async () => {
+    it("auto-cycles on a new tab and refreshes auto accent without opening preferences", async () => {
         vi.spyOn(colors, "analyzeImageBrightness").mockResolvedValue(colors.DEFAULT_BRIGHTNESS);
+        settings.set("accent", "auto");
         settings.set("bg-type", "curated");
         settings.set("bg-curated-url", ASCII_BACKGROUNDS[0].url);
         settings.set("bg-curated-credits", JSON.stringify({
@@ -144,11 +146,12 @@ describe("wallpaper browser tint", () => {
         settings.set("bg-cycle-mode", "new-tab");
 
         await act(async () => {
-            root.render(<BackgroundOverlay />);
+            root.render(<ThemeProvider><BackgroundOverlay /></ThemeProvider>);
         });
 
         expect(settings.get("bg-curated-url")).toBe(ASCII_BACKGROUNDS[1].url);
         expect(container.querySelector<HTMLElement>("[style*='background-image']")?.style.backgroundImage)
             .toContain(ASCII_BACKGROUNDS[1].url);
+        expect(document.documentElement.style.getPropertyValue("--auto-accent")).toBe("#c2ae8e");
     });
 });

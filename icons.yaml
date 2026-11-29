@@ -1,0 +1,20 @@
+product: Atrium — a minimal, calm browser start page (new tab) with search, quicklinks and ambient widgets
+personality: [calm, sleek, precise]
+sizes: [12, 14, 16, 18, 20]
+dir: src/components/icons
+avoid: [letters or numbers inside icons, no people or hands]
+
+# stroke 2: matches the app's prevailing icon weight (lucide default); sub-12px micro-glyphs stay lucide with boosted strokes
+dna:
+  style: outline
+  stroke: 2
+  grid: 24
+  padding: 1
+  keylines: { circle: 20, square: 18, portrait: [16, 20], landscape: [20, 16] }
+  corners: { family: circular, radius: { large: 2, small: 1 }, largeThreshold: 8 }
+  caps: round
+  joins: round
+  angles: [0, 45, 90]
+  detail: low
+  minGap: 2
+  badge: { position: bottom-right, size: 8, gap: 2 }

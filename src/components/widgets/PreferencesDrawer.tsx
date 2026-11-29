@@ -10,7 +10,9 @@ import {
     useState,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { X, ChevronLeft, Search } from "lucide-react";
+import X from "@/components/icons/x.svg?react";
+import ChevronLeft from "@/components/icons/chevron-left.svg?react";
+import Search from "@/components/icons/search.svg?react";
 import AppearancePane from "@/components/settings/AppearancePane";
 import MainOverview from "@/components/settings/MainOverview";
 import type { SettingsPane } from "@/utils/useSettingsDrawer";

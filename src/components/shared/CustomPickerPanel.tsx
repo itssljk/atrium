@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { Pipette, Copy, Check } from "lucide-react";
+import { Pipette, Copy } from "lucide-react";
+import Check from "@/components/icons/check.svg?react";
 
 interface Hsl {
     h: number;

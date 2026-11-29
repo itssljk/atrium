@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useId, useLayoutEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Pencil, X, Trash2 } from "lucide-react";
+import { Pencil } from "lucide-react";
+import Plus from "@/components/icons/plus.svg?react";
+import X from "@/components/icons/x.svg?react";
+import TrashIcon from "@/components/icons/trash.svg?react";
 import { type Quicklink } from "@/utils/quicklinks";
 import { useQuicklinksManager } from "@/utils/useQuicklinksManager";
 import type { QuicklinksShape } from "@/utils/settingsSchema";
@@ -300,7 +303,7 @@ export default function Quicklinks() {
 
             <div className="flex items-center justify-between gap-3 mt-2">
               {editingLink ? (<button type="button" onClick={handleDelete} className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-500 hover:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 rounded-xl transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 cursor-pointer">
-                  <Trash2 className="w-3.5 h-3.5"/>
+                  <TrashIcon className="w-3.5 h-3.5"/>
                   Delete
                 </button>) : (<div />)}
 

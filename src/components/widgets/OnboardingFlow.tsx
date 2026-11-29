@@ -19,12 +19,12 @@ import {
     Compass,
     Loader2,
     MapPin,
-    Pencil,
     Plus,
-    Search,
-    SlidersHorizontal,
-    X,
 } from "lucide-react";
+import X from "@/components/icons/x.svg?react";
+import Pencil from "@/components/icons/pencil.svg?react";
+import Search from "@/components/icons/search.svg?react";
+import SlidersHorizontal from "@/components/icons/sliders-horizontal.svg?react";
 import { AccentSwatches, SettingsSegmented, SettingsSwitch } from "@/components/settings/primitives";
 import AtriumLogo from "@/components/shared/AtriumLogo";
 import Favicon from "@/components/shared/Favicon";

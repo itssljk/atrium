@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown as ChevronDownSmall, Search } from "lucide-react";
+import ChevronDownIcon from "@/components/icons/chevron-down.svg?react";
 import { ACCENT_PRESETS } from "@/utils/accent";
 import {
     AccentSwatches,
@@ -289,7 +290,7 @@ export default function AppearancePane({ search, appearance }: AppearancePanePro
                                 strokeWidth={2.2}
                               />
                             </span>
-                            <ChevronDown className="w-2 h-2 text-[var(--foreground)]/35 shrink-0 -ml-0.5"/>
+                            <ChevronDownSmall className="w-2 h-2 text-[var(--foreground)]/35 shrink-0 -ml-0.5"/>
                             <span className="flex-1 h-[3px] mr-2 rounded-full bg-[var(--foreground)]/30"/>
                           </div>
                         </>

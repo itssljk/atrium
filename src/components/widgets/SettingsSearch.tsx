@@ -34,6 +34,8 @@ import {
     Archive,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import SearchIcon from "@/components/icons/search.svg?react";
+import XIcon from "@/components/icons/x.svg?react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ACCENT_PRESETS } from "@/utils/accent";
 import { searchSettings, type SettingEntry } from "@/utils/settingsSearch";
@@ -909,7 +911,7 @@ export default function SettingsSearch(props: SettingsSearchProps) {
     return (
       <div className="flex flex-col">
         <div className="relative flex items-center gap-2 px-3.5 sm:px-4 h-12 sm:h-11 border-b border-[var(--divider)]">
-          <Search className="w-4 h-4 text-[var(--accent)] shrink-0 pointer-events-none" />
+          <SearchIcon className="w-4 h-4 text-[var(--accent)] shrink-0 pointer-events-none" />
           <input
             ref={inputRef}
             type="text"
@@ -934,7 +936,7 @@ export default function SettingsSearch(props: SettingsSearchProps) {
               aria-label="Clear settings search"
               className="w-8 h-8 sm:w-6 sm:h-6 flex items-center justify-center rounded-full text-[var(--foreground)]/45 hover:text-[var(--foreground)] hover:bg-[var(--sheet-hover)] cursor-pointer transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             >
-              <X className="w-3.5 h-3.5" />
+              <XIcon className="w-3.5 h-3.5" />
             </button>
           )}
           {onClose && (

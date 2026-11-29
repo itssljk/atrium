@@ -1,6 +1,11 @@
 "use client";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Plus, ArrowUp, ArrowDown, Pencil, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
+import PlusIcon from "@/components/icons/plus.svg?react";
+import ArrowUp from "@/components/icons/arrow-up.svg?react";
+import ArrowDown from "@/components/icons/arrow-down.svg?react";
+import PencilIcon from "@/components/icons/pencil.svg?react";
+import TrashIcon from "@/components/icons/trash.svg?react";
 import Favicon from "@/components/shared/Favicon";
 import {
     SettingsPreviewCard,
@@ -442,7 +447,7 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
                   disabled={quicklinksManager.quicklinks.length >= 12}
                   className="inline-flex items-center gap-1 h-8 sm:h-7 px-2.5 text-xs font-medium bg-[var(--accent)] text-[var(--background)] hover:opacity-90 disabled:opacity-40 rounded-lg transition-opacity cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5"/> Add Link
+                  <PlusIcon className="w-3.5 h-3.5"/> Add Link
                 </button>
               </div>
             }
@@ -493,7 +498,7 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
                       aria-label={`Edit ${link.title}`}
                       title="Edit"
                     >
-                      <Pencil className="w-3.5 h-3.5"/>
+                      <PencilIcon className="w-3.5 h-3.5"/>
                     </button>
                     <button
                       type="button"
@@ -502,7 +507,7 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
                       aria-label={`Delete ${link.title}`}
                       title="Delete"
                     >
-                      <Trash2 className="w-3.5 h-3.5"/>
+                      <TrashIcon className="w-3.5 h-3.5"/>
                     </button>
                   </div>
                 </div>
