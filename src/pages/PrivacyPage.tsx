@@ -65,9 +65,9 @@ const THIRD_PARTY_SERVICES = [
     },
     {
         feature: "Wallpapers & Credits",
-        provider: "Unsplash (images.unsplash.com), Picsum (picsum.photos), Bing (www.bing.com) & bing.biturl.top, or your custom URL",
-        dataSent: "Image/metadata requests and connection metadata; clicking Unsplash credits adds ?utm_source=atrium&utm_medium=referral",
-        when: "Only when a remote wallpaper source is selected or browsed (Default gradient & uploaded images make zero wallpaper requests)",
+        provider: "imgbox (images4.imgbox.com, thumbs4.imgbox.com) for curated artwork by Alim Joldaspayev, Bing (www.bing.com) & bing.biturl.top, or your custom URL",
+        dataSent: "Image/metadata requests and standard connection metadata",
+        when: "Only when a remote wallpaper source is selected or browsed (Default obsidian gradient & uploaded images make zero wallpaper requests)",
     },
     {
         feature: "Quicklinks & Mail Button",
@@ -207,7 +207,7 @@ export default function PrivacyPage() {
               </p>
               <LegalList>
                 <li>
-                  <strong className="font-semibold text-[var(--foreground)]">Browser <LegalCode>localStorage</LegalCode>:</strong> Stores appearance preferences (accent presets, custom hex colors, auto-extracted accent cache, ambient glow, low-motion mode), layout and search bar styling, greeting card settings and optional display name, quicklinks, selected/custom search engines and <LegalCode>!bangs</LegalCode>, deleted built-in lists, mail shortcut configuration, background preferences and photographer credits, weather preferences (temperature unit, manual coordinates, location permission flag, 20-minute weather cache, 24-hour place-name cache), 18-hour Bing wallpaper metadata cache, and 2-hour quote cache.
+                  <strong className="font-semibold text-[var(--foreground)]">Browser <LegalCode>localStorage</LegalCode>:</strong> Stores appearance preferences (accent presets, custom hex colors, auto-extracted accent cache, ambient glow, low-motion mode), layout and search bar styling, greeting card settings and optional display name, quicklinks, selected/custom search engines and <LegalCode>!bangs</LegalCode>, deleted built-in lists, mail shortcut configuration, background preferences and artist credits, weather preferences (temperature unit, manual coordinates, location permission flag, 20-minute weather cache, 24-hour place-name cache), 18-hour Bing wallpaper metadata cache, and 2-hour quote cache.
                 </li>
                 <li>
                   <strong className="font-semibold text-[var(--foreground)]">Browser <LegalCode>IndexedDB</LegalCode> (<LegalCode>atrium-tabs-db</LegalCode>):</strong> Stores user-uploaded background images locally. Oversized uploads are downscaled and converted to WebP client-side via HTML5 Canvas before storage and are never transmitted to Atrium.
@@ -303,7 +303,7 @@ export default function PrivacyPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Geolocation API (runtime prompt):</strong> Requested only when Weather is active in Automatic mode. Browser permission controls whether coordinates are exposed; revoking permission stops geolocation reads.
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Explicitly limited in <LegalCode>manifest.json</LegalCode> to <LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>air-quality-api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>picsum.photos</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, and <LegalCode>zenquotes.io</LegalCode>.
+                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Explicitly limited in <LegalCode>manifest.json</LegalCode> to <LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>air-quality-api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, <LegalCode>zenquotes.io</LegalCode>, <LegalCode>images4.imgbox.com</LegalCode>, and <LegalCode>thumbs4.imgbox.com</LegalCode>.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">Static web hosting:</strong> Hosted web deployments serve static assets through a web hosting provider (e.g., GitHub Pages or a self-hosted server), which may record standard HTTP access logs under that host&apos;s own privacy policy.
@@ -320,7 +320,7 @@ export default function PrivacyPage() {
                 You can make Atrium completely quiet on the network whenever you want:
               </p>
               <LegalList>
-                <li>Use the <strong>Default</strong> obsidian background (or upload your own image from disk) so no wallpaper is fetched online.</li>
+                <li>Use the <strong>Obsidian</strong> default background (or upload your own image from disk) so no wallpaper is fetched online.</li>
                 <li>Turn off <strong>Weather</strong>, or pick a city manually instead of sharing GPS/location.</li>
                 <li>Switch shortcut icons to <strong>Emoji</strong> or <strong>Text badges</strong> so Google isn&apos;t asked for website icons.</li>
                 <li>Pick <strong>Ecosia</strong>, <strong>Startpage</strong>, or a custom search engine if you don&apos;t want live autocomplete requests sent while typing.</li>

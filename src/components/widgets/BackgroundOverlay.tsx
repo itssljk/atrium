@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import ChevronLeft from "@/components/icons/chevron-left.svg?react";
 import ChevronRight from "@/components/icons/chevron-right.svg?react";
 import { getBackgroundBlob, DEFAULT_BG_SETTINGS } from "@/utils/backgroundDb";
-import { findCuratedWallpaperByUrl, isAsciiWallpaperUrl } from "@/utils/backgrounds";
+import { findCuratedWallpaperByUrl, isArtistWallpaperUrl, resolveCuratedWallpaperUrl } from "@/utils/backgrounds";
 import { settings } from "@/utils/settings";
 import { fetchBingWallpaper, getCachedBingWallpaper } from "@/utils/bingWallpaper";
 import { analyzeImageBrightness, type RGB } from "@/utils/colorExtractor";
@@ -145,7 +145,7 @@ export default function BackgroundOverlay({ showCredits = true }: BackgroundOver
         let sourceToAnalyze: string | Blob | null = null;
 
         if (type === "curated") {
-            url = sanitizeUrl(settings.get("bg-curated-url") || "", { allowRelative: true }) ?? "";
+            url = resolveCuratedWallpaperUrl(sanitizeUrl(settings.get("bg-curated-url") || "", { allowRelative: true }) ?? "");
             sourceToAnalyze = url || null;
             const savedCredits = settings.get("bg-curated-credits");
             if (savedCredits) {
@@ -333,13 +333,13 @@ export default function BackgroundOverlay({ showCredits = true }: BackgroundOver
             ? `${safeCreditHref}&utm_source=atrium&utm_medium=referral`
             : `${safeCreditHref}?utm_source=atrium&utm_medium=referral`)
         : null;
-    const isAscii = bgType === "curated" && isAsciiWallpaperUrl(imageUrl);
+    const isArtistWork = bgType === "curated" && isArtistWallpaperUrl(imageUrl);
     const activeWallpaperMeta = bgType === "curated" ? findCuratedWallpaperByUrl(imageUrl) : undefined;
-    const showQuickCycle = bgType === "curated" && (isAscii || cycleMode !== "off");
+    const showQuickCycle = bgType === "curated" && (isArtistWork || cycleMode !== "off");
     const creditText = credits
         ? (bgType === "bing"
             ? credits.name
-            : isAscii
+            : isArtistWork
                 ? `Art by ${credits.name}`
                 : `Photo by ${credits.name}`)
         : "";

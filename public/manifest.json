@@ -30,10 +30,11 @@
     "https://geocoding-api.open-meteo.com/*",
     "https://api.bigdatacloud.net/*",
     "https://nominatim.openstreetmap.org/*",
-    "https://picsum.photos/*",
     "https://www.bing.com/*",
     "https://bing.biturl.top/*",
-    "https://zenquotes.io/*"
+    "https://zenquotes.io/*",
+    "https://images4.imgbox.com/*",
+    "https://thumbs4.imgbox.com/*"
   ],
   "icons": {
     "16": "icon-16.png",

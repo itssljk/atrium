@@ -34,7 +34,7 @@ export default function TermsPage() {
             ? "Simple ground rules for using Atrium—what it is, what you own, and what we aren’t responsible for."
             : "Terms governing use of the Atrium start page web application and browser extension."
         }
-        lastUpdated="November 22, 2026"
+        lastUpdated="November 29, 2026"
         mode={mode}
         onModeChange={setMode}
         toc={TOC}
@@ -100,7 +100,7 @@ export default function TermsPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Your stuff stays yours:</strong> Any settings, shortcuts, custom search engines, or wallpaper photos you upload belong to you (or whoever owns the rights to them).
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Online wallpapers aren&apos;t transferred to you:</strong> Picking a curated Unsplash photo, Picsum image, or Bing Daily Wallpaper in Atrium doesn&apos;t make you the owner of that image—the photographer or source site still holds its copyright and license.
+                <strong className="font-semibold text-[var(--foreground)]">Online wallpapers aren&apos;t transferred to you:</strong> Picking curated artwork by Alim Joldaspayev or a Bing Daily Wallpaper in Atrium doesn&apos;t make you the owner of that image—the artist or source site still holds its copyright and license.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">Be lawful and respectful:</strong> Make sure any custom URLs, shortcuts, or images you add follow the law and don&apos;t violate someone else&apos;s rights, and please don&apos;t abuse any hosted website or connected APIs.
@@ -112,7 +112,7 @@ export default function TermsPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Ownership of your configuration:</strong> You retain whatever rights you hold in the settings, quicklink definitions, custom search engines, <LegalCode>!bangs</LegalCode>, and images you upload locally. Settings are stored in browser storage, and uploaded wallpapers reside in local <LegalCode>IndexedDB</LegalCode>.
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Third-party media rights:</strong> Curated wallpapers, web gallery images, Bing Daily Wallpapers, and inspirational quotes remain subject to their respective creators&apos; and providers&apos; licenses and terms; selecting them within Atrium does not transfer ownership or grant redistribution rights.
+                <strong className="font-semibold text-[var(--foreground)]">Third-party media rights:</strong> Curated artwork by Alim Joldaspayev, Bing Daily Wallpapers, and inspirational quotes remain subject to their respective creators&apos; and providers&apos; licenses and terms; selecting them within Atrium does not transfer ownership or grant redistribution rights.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">User responsibility:</strong> You are responsible for ensuring that custom URLs, shortcut content, and uploaded images comply with applicable laws and intellectual property rights, and for refraining from abusive, automated, or disruptive use of any hosted deployment or external service endpoints.
@@ -129,7 +129,7 @@ export default function TermsPage() {
             </p>
           ) : (
             <p>
-              Optional features send requests directly from your browser to independent third-party providers (including search engines, Open-Meteo, BigDataCloud, OpenStreetMap Nominatim, ZenQuotes, Google Favicon Service, Unsplash, Picsum, Bing, Bing Biturl, webmail providers, browser sync providers, and any custom URLs you configure). Atrium does not control, endorse, or guarantee the uptime, accuracy (including weather forecasts or geocoding), or content of third-party services. Your use of those services is subject to their respective terms and privacy policies.
+              Optional features send requests directly from your browser to independent third-party providers (including search engines, Open-Meteo, BigDataCloud, OpenStreetMap Nominatim, ZenQuotes, Google Favicon Service, imgbox, Bing, Bing Biturl, webmail providers, browser sync providers, and any custom URLs you configure). Atrium does not control, endorse, or guarantee the uptime, accuracy (including weather forecasts or geocoding), or content of third-party services. Your use of those services is subject to their respective terms and privacy policies.
             </p>
           )}
         </LegalSection>

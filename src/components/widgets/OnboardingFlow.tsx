@@ -20,6 +20,7 @@ import {
     Loader2,
     MapPin,
     Plus,
+    Shuffle,
 } from "lucide-react";
 import X from "@/components/icons/x.svg?react";
 import Pencil from "@/components/icons/pencil.svg?react";
@@ -28,7 +29,11 @@ import SlidersHorizontal from "@/components/icons/sliders-horizontal.svg?react";
 import { AccentSwatches, SettingsSegmented, SettingsSwitch } from "@/components/settings/primitives";
 import AtriumLogo from "@/components/shared/AtriumLogo";
 import Favicon from "@/components/shared/Favicon";
-import { CURATED_BACKGROUNDS } from "@/utils/backgrounds";
+import {
+    ALIM_DESIGNER_CREDIT,
+    ALL_CURATED_BACKGROUNDS,
+    findCuratedWallpaperByUrl,
+} from "@/utils/backgrounds";
 import { contributors } from "@/config/contributors";
 import { getGreetingPool } from "@/config/greetings";
 import { ACCENT_PRESETS, hexToHsl } from "@/utils/accent";
@@ -53,7 +58,12 @@ interface OnboardingFlowProps {
 const TOTAL_STEPS = 6;
 const STEP_LABELS = ["Welcome", "Header", "Canvas", "Search", "Widgets", "Ready"] as const;
 
-const FEATURED_WALLPAPER_IDS = ["alpine", "mountains", "tokyo", "stillwater"] as const;
+const FEATURED_WALLPAPER_IDS = [
+    "ascii-amber-archway",
+    "ascii-sapphire-moon",
+    "halftone-apricot-glow",
+    "halftone-cerulean-tide",
+] as const;
 
 const GREETING_GRADIENT_ANGLES: Record<GreetingGradientStart, string> = {
     left: "90deg",
@@ -65,7 +75,7 @@ const GREETING_GRADIENT_ANGLES: Record<GreetingGradientStart, string> = {
 const CORE_FEATURES = [
     {
         title: "Ambient canvas",
-        description: "Obsidian backdrop, curated photography, or daily wallpapers with adaptive accents.",
+        description: "Obsidian backdrop, curated ASCII & halftone art, or daily wallpapers with adaptive accents.",
     },
     {
         title: "Fast search & shortcuts",
@@ -159,7 +169,7 @@ function OnboardingSubstep({
                     </h3>
                 </div>
                 {aside && (
-                    <span className="shrink-0 text-[11px] font-medium text-[var(--accent)]/90">
+                    <span className="shrink-0 text-[11px] font-medium text-[var(--accent)]/90 truncate max-w-[200px]">
                         {aside}
                     </span>
                 )}
@@ -210,8 +220,8 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
 
     const featuredWallpapers = useMemo(
         () => FEATURED_WALLPAPER_IDS
-            .map((id) => CURATED_BACKGROUNDS.find((bg) => bg.id === id))
-            .filter((bg): bg is (typeof CURATED_BACKGROUNDS)[number] => Boolean(bg)),
+            .map((id) => ALL_CURATED_BACKGROUNDS.find((bg) => bg.id === id))
+            .filter((bg): bg is (typeof ALL_CURATED_BACKGROUNDS)[number] => Boolean(bg)),
         []
     );
 
@@ -465,10 +475,11 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
     const activeBackdrop = useMemo(() => {
         if (background.bgType === "curated") {
             const url = sanitizeUrl(background.bgCuratedUrl, { allowRelative: true });
-            const preset = CURATED_BACKGROUNDS.find((bg) => bg.url === background.bgCuratedUrl);
+            const artwork = findCuratedWallpaperByUrl(background.bgCuratedUrl);
             return {
                 url,
-                credit: preset ? `Photo by ${preset.photographer}` : null,
+                artwork: artwork ?? null,
+                credit: artwork ? `Art by ${artwork.photographer}` : null,
             };
         }
         if (background.bgType === "bing") {
@@ -477,32 +488,38 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
                 : null;
             return {
                 url,
+                artwork: null,
                 credit: background.bingData?.title || background.bingData?.copyright || null,
             };
         }
         if (background.bgType === "upload") {
             return {
                 url: background.uploadPreview,
+                artwork: null,
                 credit: null,
             };
         }
         if (background.bgType === "url") {
             return {
                 url: sanitizeUrl(background.bgUrlLink, { allowRelative: true }),
+                artwork: null,
                 credit: null,
             };
         }
         return {
             url: null,
+            artwork: null,
             credit: null,
         };
     }, [background.bgType, background.bgCuratedUrl, background.bingData, background.uploadPreview, background.bgUrlLink]);
 
-    const customBackdropLabel = background.bgType === "upload"
+    const backdropAside = background.bgType === "upload"
         ? "Your image"
         : background.bgType === "url"
             ? "Image link"
-            : undefined;
+            : background.bgType === "curated" && activeBackdrop.artwork
+                ? activeBackdrop.artwork.name
+                : undefined;
 
     const searchShapePreviewClass = search.searchBarShape === "sharp"
         ? "rounded-lg"
@@ -838,17 +855,17 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
                 <OnboardingSubstep
                   index="02"
                   title="Backdrop"
-                  aside={customBackdropLabel}
+                  aside={backdropAside}
                   divider
                 >
-                  <div className="flex flex-col gap-2.5">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      {/* Obsidian Default */}
+                  <div className="flex flex-col gap-3">
+                    {/* Primary Base Modes: Obsidian & Bing Daily */}
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         aria-pressed={background.bgType === "default"}
                         onClick={() => background.setBgType("default")}
-                        className={`group/bg relative h-[82px] rounded-2xl overflow-hidden text-left transition-[border-color,transform,box-shadow] duration-200 active:scale-[0.98] cursor-pointer border bg-[var(--background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                        className={`group/bg relative h-[68px] rounded-2xl overflow-hidden text-left transition-[border-color,transform,box-shadow] duration-200 active:scale-[0.98] cursor-pointer border bg-[#030307] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                           background.bgType === "default"
                             ? "border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-[0_0_24px_-6px_var(--accent-glow)]"
                             : "border-white/[0.08] hover:border-white/25"
@@ -858,21 +875,25 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
                         }}
                       >
                         <div className="absolute inset-x-0 bottom-0 px-3 py-2 flex items-center justify-between gap-1">
-                          <span className="text-xs font-medium text-[var(--foreground)] truncate">
-                            Obsidian
-                          </span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-medium text-[var(--foreground)] truncate">
+                              Obsidian
+                            </span>
+                            <span className="text-[10px] text-[var(--foreground)]/45 truncate">
+                              Ambient glow
+                            </span>
+                          </div>
                           {background.bgType === "default" && (
                             <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" strokeWidth={2.5} />
                           )}
                         </div>
                       </button>
 
-                      {/* Bing Daily */}
                       <button
                         type="button"
                         aria-pressed={background.bgType === "bing"}
                         onClick={() => void background.selectBing()}
-                        className={`group/bg relative h-[82px] rounded-2xl overflow-hidden text-left transition-[border-color,transform,box-shadow] duration-200 active:scale-[0.98] cursor-pointer border bg-[var(--foreground)]/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                        className={`group/bg relative h-[68px] rounded-2xl overflow-hidden text-left transition-[border-color,transform,box-shadow] duration-200 active:scale-[0.98] cursor-pointer border bg-[var(--foreground)]/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                           background.bgType === "bing"
                             ? "border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-[0_0_24px_-6px_var(--accent-glow)]"
                             : "border-white/[0.08] hover:border-white/25"
@@ -886,8 +907,8 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
                             className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover/bg:scale-105 transition-transform duration-500"
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#030307]/85 via-[#030307]/20 to-transparent" />
-                        <div className="absolute top-2.5 left-3">
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#030307]/85 via-[#030307]/25 to-transparent" />
+                        <div className="absolute top-2 left-3">
                           {background.bingLoading ? (
                             <Loader2 className="w-3.5 h-3.5 text-[var(--accent)] animate-spin" />
                           ) : (
@@ -903,41 +924,67 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
                           )}
                         </div>
                       </button>
+                    </div>
 
-                      {/* Curated Presets */}
-                      {featuredWallpapers.map((preset) => {
-                        const isSelected = background.bgType === "curated" && background.bgCuratedUrl === preset.url;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => background.selectCurated(preset.url, preset.photographer, preset.profileUrl)}
-                            className={`group/bg relative h-[82px] rounded-2xl overflow-hidden text-left transition-[border-color,transform,box-shadow] duration-200 active:scale-[0.98] cursor-pointer border bg-[var(--background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                              isSelected
-                                ? "border-[var(--accent)] ring-1 ring-[var(--accent)]/40 shadow-[0_0_24px_-6px_var(--accent-glow)]"
-                                : "border-white/[0.08] hover:border-white/25"
-                            }`}
-                          >
-                            <img
-                              src={preset.thumbnail}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="absolute inset-0 w-full h-full object-cover opacity-85 group-hover/bg:scale-105 transition-transform duration-500"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#030307]/85 via-[#030307]/15 to-transparent" />
-                            <div className="absolute inset-x-0 bottom-0 px-3 py-2 flex items-center justify-between gap-1">
-                              <span className="text-xs font-medium text-[var(--foreground)] truncate">
-                                {preset.name}
-                              </span>
-                              {isSelected && (
-                                <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" strokeWidth={2.5} />
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
+                    {/* Curated Artwork by Alim Joldaspayev */}
+                    <div className="flex flex-col gap-2 pt-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[var(--foreground)]/55 truncate">
+                          Artwork by {ALIM_DESIGNER_CREDIT.name}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Shuffle Alim Joldaspayev artwork"
+                          onClick={() => background.cycleWallpaper("random", "all")}
+                          className="h-7 px-2.5 rounded-full border border-[var(--divider)] hover:bg-[var(--sheet-hover)] text-[11px] font-medium text-[var(--accent)] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                        >
+                          <Shuffle className="w-3 h-3" />
+                          <span>Shuffle</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {featuredWallpapers.map((artwork) => {
+                          const isSelected = background.bgType === "curated" && background.bgCuratedUrl === artwork.url;
+                          const seriesTag = artwork.collection === "ascii" ? "ASCII" : "Halftone";
+                          return (
+                            <button
+                              key={artwork.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => background.selectCurated(artwork.url, artwork.photographer, artwork.profileUrl)}
+                              className={`group/bg flex flex-col overflow-hidden rounded-xl border text-left transition-[border-color,background-color,box-shadow,transform] duration-200 active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                                isSelected
+                                  ? "border-[var(--accent)]/80 bg-[var(--accent)]/[0.08] shadow-[0_0_20px_-6px_var(--accent-glow)]"
+                                  : "border-white/[0.08] bg-[var(--foreground)]/[0.02] hover:border-white/25"
+                              }`}
+                            >
+                              <div className="relative h-[56px] w-full overflow-hidden bg-[#04050b] border-b border-white/[0.06]">
+                                <img
+                                  src={artwork.thumbnail}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full h-full object-cover opacity-90 group-hover/bg:scale-105 transition-transform duration-500"
+                                />
+                                <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-[#030307]/75 font-mono text-[8px] uppercase tracking-wider text-[var(--foreground)]/75 leading-none">
+                                  {seriesTag}
+                                </span>
+                                {isSelected && (
+                                  <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--background)] flex items-center justify-center shadow-xs">
+                                    <Check className="w-2.5 h-2.5" strokeWidth={2.75} />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="px-2 py-1.5 min-w-0">
+                                <span className="block text-[11px] font-medium text-[var(--foreground)]/90 truncate">
+                                  {artwork.name}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {background.bgType === "bing" && background.bingError && !background.bingData && (

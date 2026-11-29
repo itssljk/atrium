@@ -186,20 +186,31 @@ describe("Onboarding experience", () => {
         await act(async () => findButton(container, "Greeting")!.click());
         expect(settings.get("settings-greeting-mode")).toBe("greeting");
 
-        // Step 3: Accent + Curated wallpaper + Search bar style
+        // Step 3: Accent + Alim Joldaspayev artwork + Search bar style
         await act(async () => findButton(container, "Continue")!.click());
         expect(container.textContent).toContain("Set your canvas");
+        expect(container.textContent).toContain("Artwork by Alim Joldaspayev");
 
         const violetSwatch = container.querySelector<HTMLButtonElement>('button[aria-label="Violet"]')!;
         expect(violetSwatch).not.toBeNull();
         await act(async () => violetSwatch.click());
         expect(settings.get("accent")).toBe("violet");
 
-        const alpineTile = findButton(container, "Starry Alpine Peaks")!;
-        expect(alpineTile).toBeDefined();
-        await act(async () => alpineTile.click());
+        const amberArchwayTile = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+            (btn) => btn.textContent?.includes("Amber Archway")
+        )!;
+        expect(amberArchwayTile).toBeDefined();
+        await act(async () => amberArchwayTile.click());
         expect(settings.get("bg-type")).toBe("curated");
-        expect(settings.get("bg-curated-url")).toContain("unsplash.com");
+        expect(settings.get("bg-curated-url")).toContain("imgbox.com");
+
+        const shuffleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Shuffle Alim Joldaspayev artwork"]')!;
+        expect(shuffleBtn).not.toBeNull();
+        const prevUrl = settings.get("bg-curated-url");
+        await act(async () => shuffleBtn.click());
+        expect(settings.get("bg-type")).toBe("curated");
+        expect(settings.get("bg-curated-url")).toContain("imgbox.com");
+        expect(settings.get("bg-curated-url")).not.toBe(prevUrl);
 
         const solidBtn = findButton(container, "Solid")!;
         await act(async () => solidBtn.click());

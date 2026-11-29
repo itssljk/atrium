@@ -10,7 +10,7 @@ import SlidersHorizontal from "@/components/icons/sliders-horizontal.svg?react";
 import ChevronDown from "@/components/icons/chevron-down.svg?react";
 import Link from "@/components/core/Link";
 import { ACCENT_PRESETS } from "@/utils/accent";
-import { findCuratedWallpaperByUrl, isAsciiWallpaperUrl } from "@/utils/backgrounds";
+import { findCuratedWallpaperByUrl } from "@/utils/backgrounds";
 import { siteConfig } from "@/config/site";
 import {
     AccentSwatches,
@@ -43,9 +43,9 @@ interface MainOverviewProps {
 }
 
 const BG_SUMMARY: Record<string, string> = {
-    default: "Obsidian gradient",
+    default: "Obsidian",
     bing: "Bing Daily",
-    curated: "Presets, ASCII art & web gallery",
+    curated: "Artwork by Alim Joldaspayev",
     upload: "Uploaded image",
     url: "Image URL",
 };
@@ -89,7 +89,7 @@ export default function MainOverview({
         ? findCuratedWallpaperByUrl(background.bgCuratedUrl)
         : undefined;
     const backgroundSummary = background.bgType === "curated" && activeWallpaperMeta
-        ? `${isAsciiWallpaperUrl(activeWallpaperMeta.url) ? "ASCII Art" : "Gallery"} · ${activeWallpaperMeta.name}`
+        ? `${activeWallpaperMeta.collection === "ascii" ? "ASCII Art" : "Halftone"} · ${activeWallpaperMeta.name}`
         : (BG_SUMMARY[background.bgType] ?? background.bgType);
 
     const generalSummary = general.showGreeting

@@ -1,8 +1,10 @@
 import {
+    ALL_CURATED_BACKGROUNDS,
     ASCII_BACKGROUNDS,
-    CURATED_BACKGROUNDS,
+    HALFTONE_BACKGROUNDS,
     getNextCycledWallpaper,
     isAsciiWallpaperUrl,
+    isHalftoneWallpaperUrl,
     type CuratedBackground,
 } from "./backgrounds";
 import { settings } from "./settings";
@@ -11,6 +13,8 @@ import { sanitizeHttpUrl } from "./url";
 
 const HOURLY_CYCLE_MS = 60 * 60 * 1000;
 const DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
+
+export type WallpaperCyclePool = "all" | "ascii" | "halftone" | "auto";
 
 // Prevent React StrictMode double-mounts in development from advancing twice per page load.
 let hasCycledThisPageLoad = false;
@@ -21,16 +25,19 @@ export function resetAutoCycleSession(): void {
 
 export function resolveCyclePool(
     currentUrl: string,
-    pool: "ascii" | "curated" | "auto" = "auto",
+    pool: WallpaperCyclePool = "auto",
 ): readonly CuratedBackground[] {
+    if (pool === "all")
+        return ALL_CURATED_BACKGROUNDS;
+    if (pool === "halftone")
+        return HALFTONE_BACKGROUNDS;
     if (pool === "ascii")
         return ASCII_BACKGROUNDS;
-    if (pool === "curated")
-        return CURATED_BACKGROUNDS;
-    if (currentUrl && !isAsciiWallpaperUrl(currentUrl) && CURATED_BACKGROUNDS.some((bg) => bg.url === currentUrl)) {
-        return CURATED_BACKGROUNDS;
-    }
-    return ASCII_BACKGROUNDS;
+    if (currentUrl && isHalftoneWallpaperUrl(currentUrl))
+        return HALFTONE_BACKGROUNDS;
+    if (currentUrl && isAsciiWallpaperUrl(currentUrl))
+        return ASCII_BACKGROUNDS;
+    return ALL_CURATED_BACKGROUNDS;
 }
 
 export function applyCuratedWallpaper(bg: CuratedBackground, now = Date.now()): void {
@@ -46,7 +53,7 @@ export function cycleActiveWallpaper(
     options: {
         direction?: 1 | -1 | "random";
         order?: BgCycleOrder;
-        pool?: "ascii" | "curated" | "auto";
+        pool?: WallpaperCyclePool;
         now?: number;
     } = {},
 ): CuratedBackground {

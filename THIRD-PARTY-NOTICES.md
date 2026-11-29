@@ -22,13 +22,13 @@ shipped alongside the font files in `public/fonts/`:
   © 2024 The Geist Project Authors, https://github.com/vercel/geist-font
   License: `public/fonts/geist-mono-latin-OFL.txt`
 
-## Bundled Artwork
+## Curated Artwork
 
-- **ASCII Art Wallpapers** (`public/wallpapers/ascii/*.jpg`, `public/wallpapers/ascii/thumbs/*.jpg`)
-  40 atmospheric and nocturnal ASCII-art wallpapers created by **Alim Joldaspayev** (`@alimdesigner_`).
+- **ASCII Art & Halftone Art Wallpapers** (`src/utils/backgrounds.ts`, delivered via `images4.imgbox.com` & `thumbs4.imgbox.com`)
+  40 atmospheric and nocturnal ASCII-art wallpapers and 20 halftone-art wallpapers created by **Alim Joldaspayev** (`@alimdesigner_`).
   Website: https://alimdesigner.com
   X: https://x.com/alimdesigner_
-  Credited in `src/utils/backgrounds.ts`, the Wallpaper Gallery UI (`BackgroundPane`), and the in-app wallpaper credit overlay (`BackgroundOverlay`).
+  Credited in `src/utils/backgrounds.ts`, the Artwork Picker (`BackgroundPane` & `OnboardingFlow`), and the in-app wallpaper credit overlay (`BackgroundOverlay`).
 
 ## Libraries (npm, MIT unless noted)
 
@@ -75,12 +75,9 @@ package's license and include required notices when redistributing.
 - **Search Engines & Built-in Bangs**: submitting a search navigates to your
   selected search provider (Google, DuckDuckGo, Brave Search, Ecosia,
   Startpage, or a custom engine) or a built-in/custom `!bang` destination.
-- **Picsum** (`picsum.photos`): sample background photo gallery. Photos are
-  sourced by Picsum from Unsplash under the Unsplash License.
-- **Unsplash** (`images.unsplash.com`): curated background photography, used
-  under the Unsplash License (https://unsplash.com/license); photographers
-  are credited in `src/utils/backgrounds.ts` and via their profile links in
-  the app (including `utm_source=atrium&utm_medium=referral`).
+- **imgbox** (`images4.imgbox.com`, `thumbs4.imgbox.com`): image CDN hosting
+  for the curated ASCII Art and Halftone Art wallpaper collections by Alim
+  Joldaspayev; fetched only when browsing or using those artworks.
 - **Bing** (`www.bing.com`) and **Bing Biturl** (`bing.biturl.top`): Bing
   Daily Wallpaper metadata; the app may use Bing Biturl as a fallback. The
   selected image is loaded from the URL returned by the metadata service.

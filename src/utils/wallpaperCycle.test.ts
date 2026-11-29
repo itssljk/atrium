@@ -3,9 +3,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     ALIM_DESIGNER_CREDIT,
+    ALL_CURATED_BACKGROUNDS,
     ASCII_BACKGROUNDS,
+    HALFTONE_BACKGROUNDS,
     getNextCycledWallpaper,
+    isArtistWallpaperUrl,
     isAsciiWallpaperUrl,
+    isHalftoneWallpaperUrl,
+    resolveCuratedWallpaperUrl,
 } from "./backgrounds";
 import { extractAccentFromImage } from "./colorExtractor";
 import { settings } from "./settings";
@@ -18,32 +23,54 @@ import {
 
 const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
 
-describe("ASCII art wallpapers catalog", () => {
-    it("ships all 40 wallpapers and thumbnails on disk with unique ids, names, and creator credits", () => {
+describe("ASCII & Halftone art wallpapers catalog", () => {
+    it("hosts only Alim Joldaspayev's 40 ASCII and 20 Halftone wallpapers and thumbnails on imgbox without local wallpaper assets", () => {
         expect(ASCII_BACKGROUNDS).toHaveLength(40);
-        const ids = new Set(ASCII_BACKGROUNDS.map((bg) => bg.id));
-        const names = new Set(ASCII_BACKGROUNDS.map((bg) => bg.name));
-        const urls = new Set(ASCII_BACKGROUNDS.map((bg) => bg.url));
+        expect(HALFTONE_BACKGROUNDS).toHaveLength(20);
+        expect(ALL_CURATED_BACKGROUNDS).toHaveLength(60);
 
-        expect(ids.size).toBe(40);
-        expect(names.size).toBe(40);
-        expect(urls.size).toBe(40);
+        const ids = new Set(ALL_CURATED_BACKGROUNDS.map((bg) => bg.id));
+        const names = new Set(ALL_CURATED_BACKGROUNDS.map((bg) => bg.name));
+        const urls = new Set(ALL_CURATED_BACKGROUNDS.map((bg) => bg.url));
+        const thumbnails = new Set(ALL_CURATED_BACKGROUNDS.map((bg) => bg.thumbnail));
+
+        expect(ids.size).toBe(60);
+        expect(names.size).toBe(60);
+        expect(urls.size).toBe(60);
+        expect(thumbnails.size).toBe(60);
 
         for (const bg of ASCII_BACKGROUNDS) {
             expect(bg.photographer).toBe(ALIM_DESIGNER_CREDIT.name);
             expect(bg.profileUrl).toBe(ALIM_DESIGNER_CREDIT.websiteUrl);
             expect(isAsciiWallpaperUrl(bg.url)).toBe(true);
-
-            const fullPath = path.join(ROOT_DIR, "public", bg.url.replace(/^\//, ""));
-            const thumbPath = path.join(ROOT_DIR, "public", bg.thumbnail.replace(/^\//, ""));
-            expect(fs.existsSync(fullPath), `missing ${fullPath}`).toBe(true);
-            expect(fs.existsSync(thumbPath), `missing ${thumbPath}`).toBe(true);
+            expect(isHalftoneWallpaperUrl(bg.url)).toBe(false);
+            expect(isArtistWallpaperUrl(bg.url)).toBe(true);
+            expect(bg.url).toMatch(/^https:\/\/images4\.imgbox\.com\/[a-z0-9]{2}\/[a-z0-9]{2}\/[A-Za-z0-9]+_o\.jpg$/);
+            expect(bg.thumbnail).toMatch(/^https:\/\/thumbs4\.imgbox\.com\/[a-z0-9]{2}\/[a-z0-9]{2}\/[A-Za-z0-9]+_b\.jpg$/);
         }
+
+        for (const bg of HALFTONE_BACKGROUNDS) {
+            expect(bg.photographer).toBe(ALIM_DESIGNER_CREDIT.name);
+            expect(bg.profileUrl).toBe(ALIM_DESIGNER_CREDIT.websiteUrl);
+            expect(isHalftoneWallpaperUrl(bg.url)).toBe(true);
+            expect(isAsciiWallpaperUrl(bg.url)).toBe(false);
+            expect(isArtistWallpaperUrl(bg.url)).toBe(true);
+            expect(bg.url).toMatch(/^https:\/\/images4\.imgbox\.com\/[a-z0-9]{2}\/[a-z0-9]{2}\/[A-Za-z0-9]+_o\.jpg$/);
+            expect(bg.thumbnail).toMatch(/^https:\/\/thumbs4\.imgbox\.com\/[a-z0-9]{2}\/[a-z0-9]{2}\/[A-Za-z0-9]+_b\.jpg$/);
+        }
+
+        expect(fs.existsSync(path.join(ROOT_DIR, "public/wallpapers/ascii"))).toBe(false);
+        expect(resolveCuratedWallpaperUrl("/wallpapers/ascii/amber-archway.jpg")).toBe(ASCII_BACKGROUNDS[0].url);
     });
 
-    it("resolves extracted accents immediately for ASCII wallpapers", async () => {
-        const accent = await extractAccentFromImage(ASCII_BACKGROUNDS[0].url);
-        expect(accent.dark).toMatch(/^#[0-9a-f]{6}$/i);
+    it("resolves extracted accents immediately for ASCII and Halftone wallpapers", async () => {
+        const asciiAccent = await extractAccentFromImage(ASCII_BACKGROUNDS[0].url);
+        expect(asciiAccent.dark).toMatch(/^#[0-9a-f]{6}$/i);
+
+        for (const bg of HALFTONE_BACKGROUNDS) {
+            const accent = await extractAccentFromImage(bg.url);
+            expect(accent.dark).toMatch(/^#[0-9a-f]{6}$/i);
+        }
     });
 });
 
@@ -67,6 +94,28 @@ describe("wallpaper cycling", () => {
         expect(getNextCycledWallpaper(first.url, { direction: 1, pool: ASCII_BACKGROUNDS }).id).toBe(second.id);
         expect(getNextCycledWallpaper(last.url, { direction: 1, pool: ASCII_BACKGROUNDS }).id).toBe(first.id);
         expect(getNextCycledWallpaper(first.url, { direction: -1, pool: ASCII_BACKGROUNDS }).id).toBe(last.id);
+    });
+
+    it("auto-cycles within Halftone Art when a halftone wallpaper is active and supports cycling across all artwork", () => {
+        applyCuratedWallpaper(HALFTONE_BACKGROUNDS[0], 1000);
+        const next = cycleActiveWallpaper({ direction: 1, pool: "auto", now: 2000 });
+        expect(next.id).toBe(HALFTONE_BACKGROUNDS[1].id);
+        expect(settings.get("bg-curated-url")).toBe(HALFTONE_BACKGROUNDS[1].url);
+
+        const wrapped = cycleActiveWallpaper({
+            direction: -1,
+            pool: "halftone",
+            now: 3000,
+        });
+        expect(wrapped.id).toBe(HALFTONE_BACKGROUNDS[0].id);
+
+        const fromAll = cycleActiveWallpaper({
+            direction: -1,
+            pool: "all",
+            now: 4000,
+        });
+        // Stepping back from HALFTONE_BACKGROUNDS[0] in ALL_CURATED_BACKGROUNDS lands on last ASCII item
+        expect(fromAll.id).toBe(ASCII_BACKGROUNDS[ASCII_BACKGROUNDS.length - 1].id);
     });
 
     it("never repeats the active wallpaper when shuffling", () => {

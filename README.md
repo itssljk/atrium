@@ -13,7 +13,7 @@ A minimalist, dark-themed start page and new tab replacement for your browser, w
 - **Quick-action mail button** with one-click access to Gmail, Outlook, ProtonMail, iCloud, Yahoo, Fastmail, or custom webmail in multiple styles (pill, icon, or glass).
 - **Pre-rendered startup skeleton** to show the page structure before the app finishes loading.
 - **Locally stored settings and self-hosted fonts** (`Outfit` and `Geist Mono`); no project analytics or tracking code. Optional features make requests to third-party services—see the [Privacy Policy source](./src/pages/PrivacyPage.tsx) and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
-- **Optimized custom backgrounds** with automatic client-side downscaling and WebP compression for instantaneous loading, plus Bing Daily Wallpaper, curated photography, uploads, pasted URLs, or web gallery. Includes opacity, blur, and dimming controls.
+- **Optimized custom backgrounds** with automatic client-side downscaling and WebP compression for instantaneous loading, plus curated ASCII & halftone artwork by Alim Joldaspayev, Bing Daily Wallpaper, uploads, and pasted URLs. Includes auto-cycle, opacity, blur, and dimming controls.
 - **Search autofocus & bangs** for instant typing on new tabs (`Ctrl+T`), search engine switching, and custom `!bangs`.
 
 Atrium starts with a dark browser tint. With Smart Readability on, it reuses the wallpaper analysis to approximate the photo’s top color without requesting another image. The tint stays dark for the built-in gradient, when Smart Readability is off, or when an image can’t be sampled. Safari controls the final tint and may vary it by tab layout and browser settings.
@@ -69,14 +69,6 @@ npm run build:extension
 ```
 
 The build produces static files with no inline scripts and Manifest V3 assets for Firefox. Some optional features require network access to services listed in the in-app Privacy Policy and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
-
-### Development
-
-```bash
-npm test          # Vitest unit tests
-npm run typecheck # TypeScript typecheck
-npm run build     # Production build
-```
 
 ## Contributors
 

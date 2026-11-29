@@ -48,7 +48,7 @@ Atrium is a client-side application; optional features make direct requests to t
 ## Non-Scope
 
 - Vulnerabilities in third-party services themselves (Open-Meteo, BigDataCloud,
-  Nominatim/OpenStreetMap, ZenQuotes, Picsum, Unsplash, Bing, Bing Biturl,
+  Nominatim/OpenStreetMap, ZenQuotes, imgbox, Bing, Bing Biturl,
   Google, DuckDuckGo, Brave, Ecosia, Startpage): please report those to the
   respective providers.
 - Theoretical issues with no plausible exploit path in the shipping build.

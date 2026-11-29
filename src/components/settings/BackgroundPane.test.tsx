@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BackgroundPane from "./BackgroundPane";
-import { ALIM_DESIGNER_CREDIT, ASCII_BACKGROUNDS } from "@/utils/backgrounds";
+import { ALIM_DESIGNER_CREDIT, ALL_CURATED_BACKGROUNDS, ASCII_BACKGROUNDS, HALFTONE_BACKGROUNDS } from "@/utils/backgrounds";
 import { settings } from "@/utils/settings";
 import { useAppearanceManager } from "@/utils/useAppearanceManager";
 import { useBackgroundManager } from "@/utils/useBackgroundManager";
@@ -19,7 +19,7 @@ function BackgroundPaneHarness() {
     return <BackgroundPane appearance={appearance} background={background} />;
 }
 
-describe("BackgroundPane ASCII Art & cycling", () => {
+describe("BackgroundPane Alim Joldaspayev Artwork Picker & cycling", () => {
     let container: HTMLDivElement;
     let root: Root;
 
@@ -41,23 +41,33 @@ describe("BackgroundPane ASCII Art & cycling", () => {
         vi.unstubAllGlobals();
     });
 
-    it("shows the 40 ASCII art wallpapers, artist links for Alim Joldaspayev, and cycling controls", async () => {
+    it("excludes web gallery and presets, and renders all 60 Alim Joldaspayev artworks by default", async () => {
         settings.set("bg-type", "curated");
         await act(async () => root.render(<BackgroundPaneHarness />));
 
-        const asciiTab = Array.from(container.querySelectorAll("button"))
-            .find((btn) => btn.textContent?.trim() === "ASCII Art");
-        expect(asciiTab).toBeDefined();
-
-        await act(async () => asciiTab!.click());
+        expect(container.textContent).not.toContain("Web Gallery");
+        expect(container.textContent).not.toContain("Presets");
 
         expect(container.textContent).toContain(ALIM_DESIGNER_CREDIT.name);
         expect(container.textContent).toContain(ALIM_DESIGNER_CREDIT.handle);
-        expect(container.textContent).toContain("40 works");
 
         const links = Array.from(container.querySelectorAll("a"));
         expect(links.some((a) => a.href.startsWith(ALIM_DESIGNER_CREDIT.websiteUrl))).toBe(true);
         expect(links.some((a) => a.href.startsWith(ALIM_DESIGNER_CREDIT.xUrl))).toBe(true);
+
+        const allButtons = container.querySelectorAll('button[aria-label*="by Alim Joldaspayev"]');
+        expect(allButtons).toHaveLength(ALL_CURATED_BACKGROUNDS.length);
+    });
+
+    it("filters by ASCII Art (40), tone filters, and supports quick cycling & auto-cycle", async () => {
+        settings.set("bg-type", "curated");
+        await act(async () => root.render(<BackgroundPaneHarness />));
+
+        const asciiTab = Array.from(container.querySelectorAll("button"))
+            .find((btn) => btn.textContent?.trim() === "ASCII (40)");
+        expect(asciiTab).toBeDefined();
+
+        await act(async () => asciiTab!.click());
 
         const gridButtons = container.querySelectorAll('button[aria-label*="by Alim Joldaspayev"]');
         expect(gridButtons).toHaveLength(40);
@@ -68,14 +78,14 @@ describe("BackgroundPane ASCII Art & cycling", () => {
         await act(async () => nightFilter!.click());
         expect(container.querySelectorAll('button[aria-label*="by Alim Joldaspayev"]')).toHaveLength(20);
 
-        const nextBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Next ASCII wallpaper"]')!;
+        const nextBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Next wallpaper"]')!;
         await act(async () => nextBtn.click());
         expect(settings.get("bg-curated-url")).toBe(ASCII_BACKGROUNDS[0].url);
 
         await act(async () => nextBtn.click());
         expect(settings.get("bg-curated-url")).toBe(ASCII_BACKGROUNDS[1].url);
 
-        const prevBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Previous ASCII wallpaper"]')!;
+        const prevBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Previous wallpaper"]')!;
         await act(async () => prevBtn.click());
         expect(settings.get("bg-curated-url")).toBe(ASCII_BACKGROUNDS[0].url);
 
@@ -90,5 +100,36 @@ describe("BackgroundPane ASCII Art & cycling", () => {
         expect(shuffleBtn).toBeDefined();
         await act(async () => shuffleBtn!.click());
         expect(settings.get("bg-cycle-order")).toBe("shuffle");
+    });
+
+    it("filters by Halftone (20), supports Halftone tone filtering, and cycles Halftone wallpapers", async () => {
+        settings.set("bg-type", "curated");
+        await act(async () => root.render(<BackgroundPaneHarness />));
+
+        const halftoneTab = Array.from(container.querySelectorAll("button"))
+            .find((btn) => btn.textContent?.trim() === "Halftone (20)");
+        expect(halftoneTab).toBeDefined();
+
+        await act(async () => halftoneTab!.click());
+
+        const gridButtons = container.querySelectorAll('button[aria-label*="by Alim Joldaspayev"]');
+        expect(gridButtons).toHaveLength(20);
+
+        const nightFilter = Array.from(container.querySelectorAll("button"))
+            .find((btn) => btn.textContent?.trim() === "Night (9)");
+        expect(nightFilter).toBeDefined();
+        await act(async () => nightFilter!.click());
+        expect(container.querySelectorAll('button[aria-label*="by Alim Joldaspayev"]')).toHaveLength(9);
+
+        const nextBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Next wallpaper"]')!;
+        await act(async () => nextBtn.click());
+        expect(settings.get("bg-curated-url")).toBe(HALFTONE_BACKGROUNDS[0].url);
+
+        await act(async () => nextBtn.click());
+        expect(settings.get("bg-curated-url")).toBe(HALFTONE_BACKGROUNDS[1].url);
+
+        const prevBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Previous wallpaper"]')!;
+        await act(async () => prevBtn.click());
+        expect(settings.get("bg-curated-url")).toBe(HALFTONE_BACKGROUNDS[0].url);
     });
 });

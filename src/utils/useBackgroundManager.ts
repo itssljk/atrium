@@ -3,21 +3,12 @@ import { saveBackgroundBlob, clearBackgroundBlob, getBackgroundBlob, DEFAULT_BG_
 import { settings } from "./settings";
 import type { BgCycleMode, BgCycleOrder } from "./settingsSchema";
 import { fetchBingWallpaper, getCachedBingWallpaper, type BingWallpaperData } from "./bingWallpaper";
-import { ASCII_BACKGROUNDS, isAsciiWallpaperUrl } from "./backgrounds";
-import { cycleActiveWallpaper, applyCuratedWallpaper } from "./wallpaperCycle";
+import { ASCII_BACKGROUNDS, HALFTONE_BACKGROUNDS, isAsciiWallpaperUrl, isHalftoneWallpaperUrl } from "./backgrounds";
+import { cycleActiveWallpaper, applyCuratedWallpaper, type WallpaperCyclePool } from "./wallpaperCycle";
 import { sanitizeHttpUrl } from "./url";
 
 export type BgType = "default" | "curated" | "upload" | "url" | "bing";
-export type PicsumSubTab = "presets" | "ascii" | "gallery";
-
-export interface PicsumPhoto {
-    id: string;
-    author: string;
-    width: number;
-    height: number;
-    url: string;
-    download_url: string;
-}
+export type CuratedCollection = "all" | "ascii" | "halftone";
 
 const MAX_WALLPAPER_BYTES = 25 * 1024 * 1024;
 const ALLOWED_UPLOAD_TYPES = new Set([
@@ -83,20 +74,20 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
     const [hasUpload, setHasUpload] = useState(false);
     const [uploadPreview, setUploadPreview] = useState<string | null>(null);
     const [uploadError, setUploadError] = useState<string | null>(null);
-    const [picsumSubTab, setPicsumSubTab] = useState<PicsumSubTab>(() => {
+    const [curatedCollection, setCuratedCollection] = useState<CuratedCollection>(() => {
         if (typeof window === "undefined")
-            return "presets";
-        return isAsciiWallpaperUrl(settings.getValue("bg-curated-url")) ? "ascii" : "presets";
+            return "all";
+        const current = settings.getValue("bg-curated-url");
+        if (isHalftoneWallpaperUrl(current))
+            return "halftone";
+        if (isAsciiWallpaperUrl(current))
+            return "ascii";
+        return "all";
     });
-    const [picsumPage, setPicsumPage] = useState(1);
-    const [picsumPhotos, setPicsumPhotos] = useState<PicsumPhoto[]>([]);
-    const [picsumLoading, setPicsumLoading] = useState(false);
-    const [picsumError, setPicsumError] = useState("");
     const [bingData, setBingData] = useState<BingWallpaperData | null>(() => getCachedBingWallpaper());
     const [bingLoading, setBingLoading] = useState(false);
     const [bingError, setBingError] = useState<string | null>(null);
 
-    const randomAbortRef = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
     const loadedUploadRef = useRef(false);
 
@@ -104,7 +95,6 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
-            randomAbortRef.current?.abort();
         };
     }, []);
 
@@ -182,42 +172,6 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
         };
     }, [isBackgroundPaneActive, bgType]);
 
-    useEffect(() => {
-        if (picsumSubTab !== "gallery")
-            return;
-        const controller = new AbortController();
-        const fetchPhotos = async () => {
-            setPicsumLoading(true);
-            setPicsumError("");
-            try {
-                const res = await fetch(`https://picsum.photos/v2/list?page=${picsumPage}&limit=16`, {
-                    signal: controller.signal,
-                });
-                if (!res.ok)
-                    throw new Error("Failed to fetch web gallery");
-                const data = await res.json();
-                if (!controller.signal.aborted) {
-                    setPicsumPhotos(Array.isArray(data) ? data : []);
-                }
-            }
-            catch (err: unknown) {
-                if (controller.signal.aborted)
-                    return;
-                const errMsg = err instanceof Error ? err.message : "An error occurred";
-                setPicsumError(errMsg);
-            }
-            finally {
-                if (!controller.signal.aborted) {
-                    setPicsumLoading(false);
-                }
-            }
-        };
-        void fetchPhotos();
-        return () => {
-            controller.abort();
-        };
-    }, [picsumPage, picsumSubTab]);
-
     const setBgType = useCallback((type: BgType) => {
         setBgTypeState(type);
         settings.set("bg-type", type);
@@ -233,7 +187,7 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
         setBgType("curated");
     }, [setBgType]);
 
-    const cycleWallpaper = useCallback((direction: 1 | -1 | "random" = 1, pool: "ascii" | "curated" | "auto" = "auto") => {
+    const cycleWallpaper = useCallback((direction: 1 | -1 | "random" = 1, pool: WallpaperCyclePool = "auto") => {
         const next = cycleActiveWallpaper({
             direction,
             order: direction === "random" ? "shuffle" : "sequential",
@@ -251,13 +205,13 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
             settings.set("bg-cycle-last", String(Date.now()));
             const currentUrl = settings.getValue("bg-curated-url");
             if (settings.getValue("bg-type") !== "curated" || !currentUrl) {
-                const seed = ASCII_BACKGROUNDS[0];
+                const seed = curatedCollection === "halftone" ? HALFTONE_BACKGROUNDS[0] : ASCII_BACKGROUNDS[0];
                 applyCuratedWallpaper(seed);
                 setBgCuratedUrlState(seed.url);
                 setBgTypeState("curated");
             }
         }
-    }, []);
+    }, [curatedCollection]);
 
     const setBgCycleOrder = useCallback((order: BgCycleOrder) => {
         setBgCycleOrderState(order);
@@ -350,42 +304,6 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
         }
     }, [bgType, setBgType]);
 
-    const randomPicsum = useCallback(async () => {
-        randomAbortRef.current?.abort();
-        const controller = new AbortController();
-        randomAbortRef.current = controller;
-        setPicsumLoading(true);
-        setPicsumError("");
-        try {
-            const randomPage = Math.floor(Math.random() * 30) + 1;
-            const res = await fetch(`https://picsum.photos/v2/list?page=${randomPage}&limit=20`, {
-                signal: controller.signal,
-            });
-            if (!res.ok)
-                throw new Error("Failed to fetch random background.");
-            const photos = await res.json();
-            if (controller.signal.aborted)
-                return;
-            if (!Array.isArray(photos) || photos.length === 0)
-                throw new Error("No photos found.");
-            const randomPhoto = photos[Math.floor(Math.random() * photos.length)];
-            const url = `https://picsum.photos/id/${encodeURIComponent(String(randomPhoto.id))}/1920/1080`;
-            selectCurated(url, randomPhoto.author, randomPhoto.url);
-        }
-        catch (err) {
-            if (controller.signal.aborted)
-                return;
-            console.error(err);
-            const msg = err instanceof Error ? err.message : "An error occurred.";
-            setPicsumError(msg);
-        }
-        finally {
-            if (!controller.signal.aborted) {
-                setPicsumLoading(false);
-            }
-        }
-    }, [selectCurated]);
-
     const loadBingWallpaper = useCallback(async (forceRefresh = false) => {
         setBingLoading(true);
         setBingError(null);
@@ -448,14 +366,8 @@ export function useBackgroundManager(isBackgroundPaneActive = true) {
         uploadError,
         uploadFile,
         removeUpload,
-        randomPicsum,
-        picsumSubTab,
-        setPicsumSubTab,
-        picsumPage,
-        setPicsumPage,
-        picsumPhotos,
-        picsumLoading,
-        picsumError,
+        curatedCollection,
+        setCuratedCollection,
         bingData,
         bingLoading,
         bingError,
