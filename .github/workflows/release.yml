@@ -40,8 +40,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP="atrium-${GITHUB_REF_NAME#v}.zip"
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="atrium-${VERSION}.zip"
+          SOURCE_ZIP="atrium-${VERSION}-source.zip"
+          for archive in "$ZIP" "$SOURCE_ZIP"; do
+            if [[ ! -s "$archive" ]]; then
+              printf 'Missing release archive: %s\n' "$archive" >&2
+              exit 1
+            fi
+          done
+
           gh release create "$GITHUB_REF_NAME" \
-            --title "Atrium ${GITHUB_REF_NAME#v}" \
+            --title "Atrium ${VERSION}" \
             --generate-notes \
-            "$ZIP"
+            "$ZIP" "$SOURCE_ZIP"
