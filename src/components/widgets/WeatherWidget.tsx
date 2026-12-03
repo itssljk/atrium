@@ -14,14 +14,14 @@ interface WeatherCurrent {
     windSpeed: number;
 }
 interface WeatherHourly {
-    time: string[];
+    time: number[];
     temperature_2m: number[];
     weather_code: number[];
     precipitation_probability: number[];
     is_day: number[];
 }
 interface WeatherDaily {
-    time: string[];
+    time: number[];
     temperature_2m_max: number[];
     temperature_2m_min: number[];
     weather_code: number[];
@@ -30,9 +30,28 @@ interface WeatherDaily {
 interface WeatherData {
     current: WeatherCurrent;
     location: string;
+    timeZone?: string;
+    utcOffsetSeconds: number;
     hourly: WeatherHourly;
     daily: WeatherDaily;
     airQuality?: number;
+}
+
+interface WeatherForecastResponse {
+    timezone?: string;
+    utc_offset_seconds?: number;
+    current?: {
+        time: number;
+        interval: number;
+        temperature_2m: number;
+        apparent_temperature?: number;
+        weather_code: number;
+        is_day?: number;
+        relative_humidity_2m?: number;
+        wind_speed_10m?: number;
+    };
+    hourly?: Partial<WeatherHourly>;
+    daily?: Partial<WeatherDaily>;
 }
 
 const WMO_CODES: Record<number, { description: string }> = {
@@ -115,27 +134,37 @@ function aqiCategory(aqi: number): string {
     return "Hazardous";
 }
 
-function formatHour(iso: string): string {
-    const date = new Date(iso);
-    const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
-    return new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(date);
+function supportedTimeZone(timeZone?: string): string | undefined {
+    if (timeZone) {
+        try {
+            new Intl.DateTimeFormat(undefined, { timeZone });
+            return timeZone;
+        }
+        catch {
+            return undefined;
+        }
+    }
 }
 
-function formatDay(iso: string): string {
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
-    const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
-    return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date);
+function getCalendarDay(formatter: Intl.DateTimeFormat, timeMs: number): number {
+    const parts = formatter.formatToParts(timeMs);
+    const year = Number(parts.find(({ type }) => type === "year")?.value);
+    const month = Number(parts.find(({ type }) => type === "month")?.value);
+    const day = Number(parts.find(({ type }) => type === "day")?.value);
+    return Date.UTC(year, month - 1, day);
 }
 
 interface CachedWeatherData {
+    version: number;
     weather: WeatherData;
     timestamp: number;
 }
 
 const WEATHER_CACHE_KEY = "weather-cached-data";
+const WEATHER_CACHE_VERSION = 2;
 const WEATHER_CACHE_TTL = 20 * 60 * 1000;
 
-function getCachedWeather(): WeatherData | null {
+function getCachedWeather(): CachedWeatherData | null {
     if (typeof window === "undefined")
         return null;
     const raw = settings.get(WEATHER_CACHE_KEY);
@@ -143,21 +172,9 @@ function getCachedWeather(): WeatherData | null {
         return null;
     try {
         const cached: CachedWeatherData = JSON.parse(raw);
-        if (!cached?.weather?.current)
+        if (cached?.version !== WEATHER_CACHE_VERSION || !cached.weather?.current || !Number.isFinite(cached.timestamp))
             return null;
-        if (cached.weather.current.apparentTemperature === undefined) {
-            cached.weather.current.apparentTemperature = cached.weather.current.temperature;
-        }
-        if (cached.weather.current.isDay === undefined) {
-            cached.weather.current.isDay = 1;
-        }
-        if (cached.weather.current.humidity === undefined) {
-            cached.weather.current.humidity = 0;
-        }
-        if (cached.weather.current.windSpeed === undefined) {
-            cached.weather.current.windSpeed = 0;
-        }
-        return cached.weather;
+        return cached;
     }
     catch {
         return null;
@@ -165,22 +182,13 @@ function getCachedWeather(): WeatherData | null {
 }
 
 function isWeatherCacheStale(): boolean {
-    if (typeof window === "undefined")
-        return true;
-    const raw = settings.get(WEATHER_CACHE_KEY);
-    if (!raw)
-        return true;
-    try {
-        const cached: CachedWeatherData = JSON.parse(raw);
-        return Date.now() - cached.timestamp > WEATHER_CACHE_TTL;
-    }
-    catch {
-        return true;
-    }
+    const cached = getCachedWeather();
+    return !cached || Date.now() - cached.timestamp > WEATHER_CACHE_TTL;
 }
 
 function setCachedWeather(weather: WeatherData): void {
     settings.set(WEATHER_CACHE_KEY, JSON.stringify({
+        version: WEATHER_CACHE_VERSION,
         weather,
         timestamp: Date.now(),
     }));
@@ -210,15 +218,9 @@ export default function WeatherWidget() {
             return "celsius";
         return (settings.get("temp-unit") || "celsius") as "celsius" | "fahrenheit";
     });
-    const [weather, setWeather] = useState<WeatherData | null>(() => getCachedWeather());
+    const [weather, setWeather] = useState<WeatherData | null>(() => getCachedWeather()?.weather ?? null);
     const [showForecast, setShowForecast] = useState(false);
-    const [forecastHours, setForecastHours] = useState<{
-        iso: string;
-        temp: number;
-        code: number;
-        precip: number;
-        isDay: number;
-    }[]>([]);
+    const [forecastTime, setForecastTime] = useState(Date.now);
 
     const weatherRef = useRef<WeatherData | null>(weather);
     const aqiEnabledRef = useRef(aqiEnabled);
@@ -320,6 +322,7 @@ export default function WeatherWidget() {
                 daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max",
                 forecast_days: "7",
                 timezone: "auto",
+                timeformat: "unixtime",
             });
             const aqiRequest = aqiEnabledRef.current
                 ? fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi&timezone=auto`, { signal: controller.signal })
@@ -328,7 +331,7 @@ export default function WeatherWidget() {
                 : Promise.resolve(null);
             const [weatherRes, resolvedName, aqiRes] = await Promise.all([
                 fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal: controller.signal })
-                    .then((r) => {
+                    .then((r): Promise<WeatherForecastResponse> => {
                         if ("ok" in r && !r.ok)
                             throw new Error(`Weather request failed (${r.status})`);
                         return r.json();
@@ -351,6 +354,8 @@ export default function WeatherWidget() {
                         windSpeed: Math.round(weatherRes.current.wind_speed_10m ?? 0),
                     },
                     location: resolvedName || locName,
+                    timeZone: supportedTimeZone(weatherRes.timezone),
+                    utcOffsetSeconds: weatherRes.utc_offset_seconds ?? 0,
                     hourly: {
                         time: weatherRes.hourly?.time ?? [],
                         temperature_2m: weatherRes.hourly?.temperature_2m ?? [],
@@ -558,9 +563,11 @@ export default function WeatherWidget() {
         };
         window.addEventListener("keydown", handleKeyDown);
         document.addEventListener("mousedown", handleClickOutside);
+        const clockTimer = setInterval(() => setForecastTime(Date.now()), 30 * 1000);
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
             document.removeEventListener("mousedown", handleClickOutside);
+            clearInterval(clockTimer);
         };
     }, [showForecast]);
 
@@ -605,49 +612,53 @@ export default function WeatherWidget() {
         ? `${Math.round(kmh * 0.621371)} mph`
         : `${Math.round(kmh)} km/h`;
 
-    const precipHours = (weather.hourly.time ?? [])
-        .map((iso, i) => ({
-            iso,
-            precip: weather.hourly.precipitation_probability ? weather.hourly.precipitation_probability[i] : 0,
+    const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
+    const timeZone = weather.timeZone ?? "UTC";
+    const utcOffsetMs = weather.utcOffsetSeconds * 1000;
+    const displayTime = (timeMs: number) => weather.timeZone ? timeMs : timeMs + utcOffsetMs;
+    const hourFormatter = new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric" });
+    const tooltipFormatter = new Intl.DateTimeFormat(locale, {
+        timeZone,
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: weather.timeZone ? "short" : undefined,
+    });
+    const calendarFormatter = new Intl.DateTimeFormat("en", { timeZone, year: "numeric", month: "numeric", day: "numeric" });
+    const weekdayFormatter = new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short" });
+    const today = getCalendarDay(calendarFormatter, displayTime(forecastTime));
+    const currentHour = hourFormatter.format(displayTime(forecastTime));
+
+    const upcomingHours = weather.hourly.time
+        .map((time, i) => ({
+            time: time * 1000,
+            temp: weather.hourly.temperature_2m[i],
+            code: weather.hourly.weather_code[i],
+            precip: weather.hourly.precipitation_probability[i],
+            isDay: weather.hourly.is_day[i],
         }))
-        .filter((h) => new Date(h.iso).getTime() >= Date.now() - 30 * 60 * 1000)
-        .slice(0, 12)
-        .filter((h) => Number.isFinite(h.precip));
+        .filter(({ time }) => time >= forecastTime - 30 * 60 * 1000)
+        .slice(0, 12);
+    const forecastHours = upcomingHours.slice(0, 6);
+    const precipHours = upcomingHours.filter(({ precip }) => Number.isFinite(precip));
     const precipPeak = precipHours.reduce((max, h) => Math.max(max, h.precip), 0);
 
     const forecastDays = weather.daily.time.slice(0, 7).map((day, index) => ({
-        day,
-        index,
+        day: day * 1000 + utcOffsetMs,
         min: weather.daily.temperature_2m_min[index],
         max: weather.daily.temperature_2m_max[index],
         code: weather.daily.weather_code[index],
         precip: weather.daily.precipitation_probability_max?.[index],
-    })).filter((d) => d.min !== undefined && d.max !== undefined);
+    })).filter((d) => d.day >= today && d.min !== undefined && d.max !== undefined);
     const domainMin = forecastDays.length ? Math.min(...forecastDays.map((d) => d.min)) : 0;
     const domainMax = forecastDays.length ? Math.max(...forecastDays.map((d) => d.max)) : 0;
     const domainSpan = Math.max(domainMax - domainMin, 1);
-
-    const populateForecastHours = () => {
-        const nowMs = Date.now();
-        const hours = (weather.hourly.time ?? [])
-            .map((iso, i) => ({
-            iso,
-            temp: weather.hourly.temperature_2m[i],
-            code: weather.hourly.weather_code[i],
-            precip: weather.hourly.precipitation_probability ? weather.hourly.precipitation_probability[i] : 0,
-            isDay: weather.hourly.is_day ? weather.hourly.is_day[i] : 1,
-        }))
-            .filter((h) => new Date(h.iso).getTime() >= nowMs - 30 * 60 * 1000)
-            .slice(0, 6);
-        setForecastHours(hours);
-    };
 
     const openForecast = (byClick = false) => {
         if (!forecastEnabled || !weather)
             return;
         if (byClick)
             openedByClickRef.current = true;
-        populateForecastHours();
+        setForecastTime(Date.now());
         if (isWeatherCacheStale())
             void loadWeather();
         setShowForecast(true);
@@ -721,11 +732,14 @@ export default function WeatherWidget() {
             <div className="h-[1px] w-full bg-[var(--divider)]"/>
 
             <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none py-0.5">
-              {forecastHours.map((h, i) => {
+              {forecastHours.map((h) => {
                 const hasRain = h.precip !== undefined && h.precip >= 15;
-                return (<div key={h.iso} className="flex flex-col items-center gap-1 shrink-0 min-w-[36px] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-110 cursor-default">
+                const localTime = displayTime(h.time);
+                const hour = hourFormatter.format(localTime);
+                const isNow = h.time <= forecastTime && hour === currentHour && getCalendarDay(calendarFormatter, localTime) === today;
+                return (<div key={h.time} title={tooltipFormatter.format(localTime)} className="flex flex-col items-center gap-1 shrink-0 min-w-[36px] transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-110 cursor-default">
                     <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--foreground)]/45">
-                      {i === 0 ? "Now" : formatHour(h.iso)}
+                      {isNow ? "Now" : hour}
                     </span>
                     <WeatherIcon code={h.code} isDay={h.isDay} className="w-4 h-4 text-[var(--foreground)]/80" strokeWidth={1.5}/>
                     <span className="text-xs font-medium tabular-nums text-[var(--foreground)]/90">
@@ -751,7 +765,7 @@ export default function WeatherWidget() {
                     </span>
                   </div>
                   <div className="flex items-end gap-1 h-8 px-0.5">
-                    {precipHours.map((h) => (<div key={h.iso} className="flex-1 h-full flex items-end rounded-sm bg-[var(--foreground)]/[0.06] overflow-hidden">
+                    {precipHours.map((h) => (<div key={h.time} title={tooltipFormatter.format(displayTime(h.time))} className="flex-1 h-full flex items-end rounded-sm bg-[var(--foreground)]/[0.06] overflow-hidden">
                         <div className="w-full rounded-sm bg-[var(--accent)]/45" style={{ height: `${h.precip > 0 ? Math.max(h.precip, 6) : 2}%` }}/>
                       </div>))}
                   </div>
@@ -762,15 +776,15 @@ export default function WeatherWidget() {
                 </div>
               </>)}
 
-            {weather.daily.time.length > 0 && (<>
+            {forecastDays.length > 0 && (<>
                 <div className="h-[1px] w-full bg-[var(--divider)]"/>
                 <div className="flex flex-col gap-2 max-sm:max-h-[38dvh] max-sm:overflow-y-auto scrollbar-none">
-                  {forecastDays.map(({ day, index, min, max, code, precip }) => {
+                  {forecastDays.map(({ day, min, max, code, precip }) => {
                     const leftPct = ((min - domainMin) / domainSpan) * 100;
                     const widthPct = Math.max(((max - min) / domainSpan) * 100, 6);
                     return (<div key={day} className="flex items-center justify-between text-[11px] hover:bg-[var(--foreground)]/4 rounded-lg px-1.5 py-0.5 -mx-1.5 transition-colors duration-200">
                         <span className="font-medium text-[var(--foreground)]/70 w-12 shrink-0">
-                          {index === 0 ? "Today" : formatDay(day)}
+                          {day === today ? "Today" : weekdayFormatter.format(day)}
                         </span>
                         <div className="flex items-center gap-2 flex-1 justify-center max-w-[140px] px-2">
                           <span className="tabular-nums font-mono text-[10px] text-[var(--foreground)]/45 w-7 text-right">
