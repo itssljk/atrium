@@ -32,3 +32,29 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Build and package extension
+        run: npm run build:extension
+
+      - name: Verify Firefox source snapshot
+        shell: bash
+        run: |
+          version="$(node -p 'require("./dist/manifest.json").version')"
+          temp_dir="$(mktemp -d /tmp/atrium-extension.XXXXXXXX)"
+          trap 'find "$temp_dir" -depth -delete' EXIT
+
+          unzip -q "atrium-${version}.zip" -d "$temp_dir/extension"
+          unzip -q "atrium-${version}-source.zip" -d "$temp_dir/source"
+          cd "$temp_dir/source"
+          test ! -e .git
+          npm ci --prefer-offline --no-audit
+
+          verify_build() {
+            npm run build
+            cp LICENSE CONTRIBUTORS.md THIRD-PARTY-NOTICES.md TRADEMARKS.md dist/
+            diff -qr "$temp_dir/extension" dist
+          }
+
+          verify_build
+          rm -f .gitignore
+          verify_build
