@@ -163,6 +163,7 @@ interface CachedWeatherData {
 const WEATHER_CACHE_KEY = "weather-cached-data";
 const WEATHER_CACHE_VERSION = 2;
 const WEATHER_CACHE_TTL = 20 * 60 * 1000;
+const AQI_TIMEOUT_MS = 5000;
 
 function getCachedWeather(): CachedWeatherData | null {
     if (typeof window === "undefined")
@@ -186,12 +187,33 @@ function isWeatherCacheStale(): boolean {
     return !cached || Date.now() - cached.timestamp > WEATHER_CACHE_TTL;
 }
 
-function setCachedWeather(weather: WeatherData): void {
-    settings.set(WEATHER_CACHE_KEY, JSON.stringify({
+function setCachedWeather(weather: WeatherData, timestamp: number): string {
+    const entry = JSON.stringify({
         version: WEATHER_CACHE_VERSION,
         weather,
-        timestamp: Date.now(),
-    }));
+        timestamp,
+    });
+    settings.set(WEATHER_CACHE_KEY, entry);
+    return entry;
+}
+
+async function fetchAirQuality(latitude: number, longitude: number, controller: AbortController): Promise<number | undefined> {
+    const timeout = setTimeout(() => controller.abort(), AQI_TIMEOUT_MS);
+    try {
+        const response = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi&timezone=auto`, { signal: controller.signal });
+        if (response.ok) {
+            const data = await response.json();
+            const aqi = data?.current?.us_aqi;
+            if (Number.isFinite(aqi))
+                return Math.round(aqi);
+        }
+    }
+    catch {
+        return undefined;
+    }
+    finally {
+        clearTimeout(timeout);
+    }
 }
 
 export default function WeatherWidget() {
@@ -223,10 +245,10 @@ export default function WeatherWidget() {
     const [forecastTime, setForecastTime] = useState(Date.now);
 
     const weatherRef = useRef<WeatherData | null>(weather);
-    const aqiEnabledRef = useRef(aqiEnabled);
     const isMountedRef = useRef<boolean>(true);
     const refreshGeneration = useRef(0);
     const fetchControllerRef = useRef<AbortController | null>(null);
+    const aqiControllerRef = useRef<AbortController | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const openedByClickRef = useRef(false);
     const pillRef = useRef<HTMLButtonElement | null>(null);
@@ -235,10 +257,6 @@ export default function WeatherWidget() {
     useEffect(() => {
         weatherRef.current = weather;
     }, [weather]);
-
-    useEffect(() => {
-        aqiEnabledRef.current = aqiEnabled;
-    }, [aqiEnabled]);
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -260,8 +278,11 @@ export default function WeatherWidget() {
             setStatus("loading");
 
         fetchControllerRef.current?.abort();
+        aqiControllerRef.current?.abort();
         const controller = new AbortController();
+        const aqiController = new AbortController();
         fetchControllerRef.current = controller;
+        aqiControllerRef.current = aqiController;
 
         try {
             const mode = settings.get("weather-mode") || "auto";
@@ -324,12 +345,10 @@ export default function WeatherWidget() {
                 timezone: "auto",
                 timeformat: "unixtime",
             });
-            const aqiRequest = aqiEnabledRef.current
-                ? fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi&timezone=auto`, { signal: controller.signal })
-                    .then((r) => (r.ok ? r.json() : null))
-                    .catch(() => null)
-                : Promise.resolve(null);
-            const [weatherRes, resolvedName, aqiRes] = await Promise.all([
+            const aqiRequest = settings.get("settings-weather-aqi") === "true" && !aqiController.signal.aborted
+                ? fetchAirQuality(latitude, longitude, aqiController)
+                : null;
+            const [weatherRes, resolvedName] = await Promise.all([
                 fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, { signal: controller.signal })
                     .then((r): Promise<WeatherForecastResponse> => {
                         if ("ok" in r && !r.ok)
@@ -337,13 +356,11 @@ export default function WeatherWidget() {
                         return r.json();
                     }),
                 locName ? Promise.resolve(locName) : reverseGeocode(latitude, longitude, controller.signal),
-                aqiRequest,
             ]);
             if (!weatherRes?.current) {
                 throw new Error("Weather response is missing current conditions");
             }
             if (canRefresh() && !controller.signal.aborted) {
-                const usAqi = aqiRes?.current?.us_aqi;
                 const nextWeather: WeatherData = {
                     current: {
                         temperature: Math.round(weatherRes.current.temperature_2m),
@@ -370,15 +387,24 @@ export default function WeatherWidget() {
                         weather_code: weatherRes.daily?.weather_code ?? [],
                         precipitation_probability_max: weatherRes.daily?.precipitation_probability_max ?? [],
                     },
-                    ...(Number.isFinite(usAqi) ? { airQuality: Math.round(usAqi) } : {}),
                 };
+                const timestamp = Date.now();
                 setWeather(nextWeather);
-                setCachedWeather(nextWeather);
+                const cacheEntry = setCachedWeather(nextWeather, timestamp);
                 setStatus("idle");
                 setErrorMsg(null);
+                void aqiRequest?.then((airQuality) => {
+                    if (airQuality === undefined || aqiController.signal.aborted || !canRefresh() || settings.get("settings-weather-aqi") !== "true")
+                        return;
+                    const updatedWeather = { ...nextWeather, airQuality };
+                    setWeather(updatedWeather);
+                    if (settings.get(WEATHER_CACHE_KEY) === cacheEntry)
+                        setCachedWeather(updatedWeather, timestamp);
+                });
             }
         }
         catch (error) {
+            aqiController.abort();
             if (controller.signal.aborted || ((error instanceof DOMException || error instanceof Error) && error.name === "AbortError"))
                 return;
             const denied = !!(error && typeof error === "object" && "code" in error && (error as { code: unknown }).code === 1);
@@ -418,11 +444,14 @@ export default function WeatherWidget() {
                         void loadWeather();
                     }
                     else {
+                        aqiControllerRef.current?.abort();
                         setWeather(null);
                     }
                 }
             }
         };
+        const needsInitialRefresh = () => !weatherRef.current || isWeatherCacheStale() ||
+            (settings.get("settings-weather-aqi") === "true" && weatherRef.current.airQuality === undefined);
         const initWeather = async () => {
             if (!savedEnabled) {
                 if (active)
@@ -432,7 +461,7 @@ export default function WeatherWidget() {
             const mode = settings.get("weather-mode") || "auto";
             const manualLoc = getManualLocation();
             if (mode === "manual") {
-                if (manualLoc && active && (!weatherRef.current || isWeatherCacheStale())) {
+                if (manualLoc && active && needsInitialRefresh()) {
                     void loadWeather();
                 }
                 if (active)
@@ -459,7 +488,7 @@ export default function WeatherWidget() {
                 shouldLoad = settings.get("weather-location-granted") === "true";
             }
             if (shouldLoad && active) {
-                if (!weatherRef.current || isWeatherCacheStale()) {
+                if (needsInitialRefresh()) {
                     void loadWeather();
                 }
             }
@@ -501,6 +530,7 @@ export default function WeatherWidget() {
             else {
                 refreshGeneration.current++;
                 fetchControllerRef.current?.abort();
+                aqiControllerRef.current?.abort();
             }
         };
         const handleTempUnitUpdate = () => {
@@ -516,8 +546,11 @@ export default function WeatherWidget() {
         const handleAqiSettingUpdate = () => {
             const newValue = settings.get("settings-weather-aqi") === "true";
             setAqiEnabled(newValue);
-            if (newValue && weatherRef.current?.airQuality === undefined) {
+            if (newValue) {
                 void loadWeather();
+            }
+            else {
+                aqiControllerRef.current?.abort();
             }
         };
         const unsubscribe = settings.subscribe((key) => {
@@ -536,6 +569,7 @@ export default function WeatherWidget() {
             active = false;
             refreshGeneration.current++;
             fetchControllerRef.current?.abort();
+            aqiControllerRef.current?.abort();
             unsubscribe();
             clearInterval(intervalTimer);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
