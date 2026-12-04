@@ -513,6 +513,7 @@ describe("Widgets & UI Components", () => {
             getCurrentPosition.mockReset();
             fetchForecast.mockReset().mockResolvedValue({ json: async () => ({}) });
             vi.stubGlobal("navigator", {
+                language: "en-US",
                 permissions: { query: queryPermission },
                 geolocation: { getCurrentPosition },
             });
@@ -532,6 +533,7 @@ describe("Widgets & UI Components", () => {
             });
             vi.restoreAllMocks();
             vi.unstubAllGlobals();
+            vi.unstubAllEnvs();
             vi.clearAllTimers();
             vi.useRealTimers();
         });
@@ -547,6 +549,198 @@ describe("Widgets & UI Components", () => {
             const [success] = getCurrentPosition.mock.calls[requestIndex];
             await act(async () => success({ coords: { latitude: 1, longitude: 2 } } as GeolocationPosition));
         }
+
+        function mockManualForecast(city: string, timeZone: string | undefined, utcOffsetSeconds: number, start: string) {
+            settings.set("weather-mode", "manual");
+            weather.setManualLocation({ name: city, lat: 35.68, lon: 139.69 });
+            const firstHour = Date.parse(start) / 1000;
+            const hours = Array.from({ length: 48 }, (_, i) => i);
+            const response = { json: async () => ({
+                timezone: timeZone,
+                utc_offset_seconds: utcOffsetSeconds,
+                current: { time: Math.floor(Date.now() / 900_000) * 900, interval: 900, temperature_2m: 21, weather_code: 0 },
+                hourly: {
+                    time: hours.map((i) => firstHour + i * 3600),
+                    temperature_2m: hours,
+                    weather_code: hours.map(() => 0),
+                    precipitation_probability: hours.map((i) => 15 + i),
+                    is_day: hours.map(() => 1),
+                },
+                daily: {
+                    time: [firstHour, firstHour + 86_400, firstHour + 172_800],
+                    temperature_2m_max: [21, 22, 23],
+                    temperature_2m_min: [11, 12, 13],
+                    weather_code: [0, 0, 0],
+                    precipitation_probability_max: [0, 0, 0],
+                },
+            }) };
+            fetchForecast.mockResolvedValue(response);
+            return response;
+        }
+
+        function setBrowserClock(time: string, browserZone: string) {
+            vi.stubEnv("TZ", browserZone);
+            vi.setSystemTime(new Date(time));
+            expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(browserZone);
+        }
+
+        async function openForecastDialog() {
+            const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+            expect(trigger).not.toBeNull();
+            await act(async () => trigger.click());
+            const dialog = container.querySelector('[role="dialog"]')!;
+            expect(dialog).not.toBeNull();
+            return dialog;
+        }
+
+        const hourlyCards = (dialog: Element) => Array.from(dialog.querySelectorAll<HTMLElement>(".cursor-default[title]"));
+        const hourlyLabels = (dialog: Element) => hourlyCards(dialog).map((card) => card.firstElementChild?.textContent);
+        const dailyLabels = (dialog: Element) => Array.from(dialog.querySelectorAll("span.w-12"), (label) => label.textContent);
+        const rainBars = (dialog: Element) => Array.from(dialog.querySelectorAll<HTMLElement>(".flex-1[title]"));
+        const rainHeights = (dialog: Element) => rainBars(dialog).map((bar) => (bar.firstElementChild as HTMLElement).style.height);
+
+        it("uses Tokyo's forecast hour and date when the browser is still on the previous day in Los Angeles", async () => {
+            setBrowserClock("2026-12-03T02:00:00Z", "America/Los_Angeles");
+            mockManualForecast("Tokyo", "Asia/Tokyo", 32_400, "2026-12-02T15:00:00Z");
+            await renderWeather(true);
+            expect(fetchForecast).toHaveBeenCalledOnce();
+            const request = new URL(fetchForecast.mock.calls[0][0]);
+            expect(request.origin + request.pathname).toBe("https://api.open-meteo.com/v1/forecast");
+            expect(request.searchParams.get("timezone")).toBe("auto");
+            expect(request.searchParams.get("timeformat")).toBe("unixtime");
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog)).toEqual(["Now", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM"]);
+            expect(hourlyCards(dialog)[0].textContent).toContain("11°");
+            expect(hourlyCards(dialog)[0].title).toBe("11:00 AM GMT+9");
+            expect(rainHeights(dialog)).toEqual(Array.from({ length: 12 }, (_, i) => `${26 + i}%`));
+            expect(rainBars(dialog)[11].title).toBe("10:00 PM GMT+9");
+            expect(dailyLabels(dialog)).toEqual(["Today", "Fri", "Sat"]);
+
+            await act(async () => root.render(null));
+            await renderWeather(true);
+            const cachedDialog = await openForecastDialog();
+            expect(fetchForecast).toHaveBeenCalledOnce();
+            expect(hourlyLabels(cachedDialog)).toEqual(hourlyLabels(dialog));
+            expect(rainHeights(cachedDialog)).toEqual(rainHeights(dialog));
+            expect(dailyLabels(cachedDialog)).toEqual(dailyLabels(dialog));
+        });
+
+        it("uses New York's previous calendar day and the browser locale's 24-hour format", async () => {
+            setBrowserClock("2026-12-03T02:00:00Z", "Asia/Tokyo");
+            vi.stubGlobal("navigator", { ...navigator, language: "en-GB" });
+            mockManualForecast("New York", "America/New_York", -18_000, "2026-12-02T05:00:00Z");
+            await renderWeather(true);
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog)).toEqual(["Now", "22", "23", "00", "01", "02"]);
+            expect(hourlyCards(dialog)[0].title).toBe("21:00 GMT-5");
+            expect(rainHeights(dialog)).toEqual(Array.from({ length: 12 }, (_, i) => `${36 + i}%`));
+            expect(rainBars(dialog)[11].title).toBe("08:00 GMT-5");
+            expect(dailyLabels(dialog)).toEqual(["Today", "Thu", "Fri"]);
+        });
+
+        it.each([
+            {
+                transition: "spring-forward",
+                now: "2026-03-08T06:00:00Z",
+                offset: -14_400,
+                start: "2026-03-08T04:00:00Z",
+                firstIndex: 2,
+                labels: ["Now", "3 AM", "4 AM", "5 AM", "6 AM", "7 AM"],
+                firstTooltips: ["1:00 AM EST", "3:00 AM EDT"],
+            },
+            {
+                transition: "fall-back",
+                now: "2026-11-01T05:00:00Z",
+                offset: -18_000,
+                start: "2026-11-01T05:00:00Z",
+                firstIndex: 0,
+                labels: ["Now", "1 AM", "2 AM", "3 AM", "4 AM", "5 AM"],
+                firstTooltips: ["1:00 AM EDT", "1:00 AM EST"],
+            },
+        ])("keeps distinct forecast instants through New York's $transition transition", async ({ now, offset, start, firstIndex, labels, firstTooltips }) => {
+            setBrowserClock(now, "UTC");
+            mockManualForecast("New York", "America/New_York", offset, start);
+            await renderWeather(true);
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog)).toEqual(labels);
+            expect(hourlyCards(dialog).slice(0, 2).map((card) => card.title)).toEqual(firstTooltips);
+            expect(rainHeights(dialog)).toEqual(Array.from({ length: 12 }, (_, i) => `${15 + firstIndex + i}%`));
+            expect(rainBars(dialog).slice(0, 2).map((bar) => bar.title)).toEqual(firstTooltips);
+            expect(dailyLabels(dialog)).toEqual(["Today", "Mon", "Tue"]);
+        });
+
+        it("retains both Tokyo hours that would collide at the browser's spring-forward transition", async () => {
+            setBrowserClock("2026-03-07T17:00:00Z", "America/Los_Angeles");
+            mockManualForecast("Tokyo", "Asia/Tokyo", 32_400, "2026-03-07T15:00:00Z");
+            await renderWeather(true);
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog)).toEqual(["Now", "3 AM", "4 AM", "5 AM", "6 AM", "7 AM"]);
+            expect(hourlyCards(dialog).slice(0, 2).map((card) => card.title)).toEqual(["2:00 AM GMT+9", "3:00 AM GMT+9"]);
+            expect(rainHeights(dialog)).toEqual(Array.from({ length: 12 }, (_, i) => `${17 + i}%`));
+        });
+
+        it("updates Now and Today when an open forecast passes the city's midnight", async () => {
+            setBrowserClock("2026-12-03T14:59:45Z", "America/Los_Angeles");
+            mockManualForecast("Tokyo", "Asia/Tokyo", 32_400, "2026-12-02T15:00:00Z");
+            await renderWeather(true);
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog)[0]).toBe("12 AM");
+            expect(dailyLabels(dialog)).toEqual(["Today", "Fri", "Sat"]);
+            await act(async () => vi.advanceTimersByTimeAsync(30_000));
+            expect(hourlyLabels(dialog)[0]).toBe("Now");
+            expect(dailyLabels(dialog)).toEqual(["Today", "Sat"]);
+            expect(fetchForecast).toHaveBeenCalledOnce();
+        });
+
+        it.each([undefined, "Invalid/Zone"])("uses the forecast offset when the time zone is %s", async (timeZone) => {
+            setBrowserClock("2026-12-03T02:00:00Z", "America/Los_Angeles");
+            mockManualForecast("Tokyo", timeZone, 32_400, "2026-12-02T15:00:00Z");
+            await renderWeather(true);
+
+            const dialog = await openForecastDialog();
+            expect(hourlyLabels(dialog).slice(0, 2)).toEqual(["Now", "12 PM"]);
+            expect(hourlyCards(dialog)[0].title).toBe("11:00 AM");
+            expect(dailyLabels(dialog)).toEqual(["Today", "Fri", "Sat"]);
+        });
+
+        it("ignores a fresh legacy cache and replaces it after fetching Unix timestamps", async () => {
+            setBrowserClock("2026-12-03T02:00:00Z", "America/Los_Angeles");
+            const response = mockManualForecast("Tokyo", "Asia/Tokyo", 32_400, "2026-12-02T15:00:00Z");
+            settings.set("weather-cached-data", JSON.stringify({
+                timestamp: Date.now(),
+                weather: {
+                    current: { temperature: 99, weatherCode: 0 },
+                    location: "Legacy city",
+                    hourly: { time: ["2026-12-03T11:00"] },
+                    daily: { time: ["2026-12-03"] },
+                },
+            }));
+            let resolveForecast!: (value: typeof response) => void;
+            fetchForecast.mockImplementationOnce(() => new Promise((resolve) => { resolveForecast = resolve; }));
+            await renderWeather(true);
+            expect(fetchForecast).toHaveBeenCalledOnce();
+            expect(container.textContent).toContain("Loading weather");
+            expect(container.textContent).not.toMatch(/Legacy city|99°C|Invalid Date|NaN/);
+
+            await act(async () => resolveForecast(response));
+            const dialog = await openForecastDialog();
+            expect(dialog.textContent).not.toMatch(/Invalid Date|NaN/);
+            expect(hourlyLabels(dialog)[0]).toBe("Now");
+            expect(dailyLabels(dialog)[0]).toBe("Today");
+            expect(JSON.parse(settings.get("weather-cached-data"))).toMatchObject({
+                weather: {
+                    timeZone: "Asia/Tokyo",
+                    utcOffsetSeconds: 32_400,
+                    hourly: { time: expect.arrayContaining([Date.parse("2026-12-03T02:00:00Z") / 1000]) },
+                    daily: { time: expect.arrayContaining([Date.parse("2026-12-02T15:00:00Z") / 1000]) },
+                },
+            });
+        });
 
         it("does not check permission or request weather on disabled startup", async () => {
             await renderWeather(false);
@@ -605,10 +799,13 @@ describe("Widgets & UI Components", () => {
 
         it("pins the forecast popover on click and dismisses it on Escape", async () => {
             settings.set("weather-cached-data", JSON.stringify({
+                version: 2,
                 timestamp: Date.now(),
                 weather: {
                     current: { temperature: 21, apparentTemperature: 20, weatherCode: 0, isDay: 1, humidity: 45, windSpeed: 10 },
                     location: "Zurich",
+                    timeZone: "Europe/Zurich",
+                    utcOffsetSeconds: 3600,
                     hourly: { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] },
                     daily: { time: [], temperature_2m_max: [], temperature_2m_min: [], weather_code: [] },
                 },
@@ -659,14 +856,18 @@ describe("Widgets & UI Components", () => {
         });
 
         it("renders three forecast days on a data-driven temperature range with daily rain chance", async () => {
+            vi.setSystemTime(new Date("2025-01-01T12:00:00Z"));
             settings.set("weather-cached-data", JSON.stringify({
+                version: 2,
                 timestamp: Date.now(),
                 weather: {
                     current: { temperature: 10, apparentTemperature: 9, weatherCode: 0, isDay: 1, humidity: 50, windSpeed: 5 },
                     location: "Zurich",
+                    timeZone: "Europe/Zurich",
+                    utcOffsetSeconds: 3600,
                     hourly: { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] },
                     daily: {
-                        time: ["2025-01-01", "2025-01-02", "2025-01-03"],
+                        time: ["2024-12-31T23:00:00Z", "2025-01-01T23:00:00Z", "2025-01-02T23:00:00Z"].map((date) => Date.parse(date) / 1000),
                         temperature_2m_max: [10, 20, 30],
                         temperature_2m_min: [0, 10, 20],
                         weather_code: [0, 2, 61],
