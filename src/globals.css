@@ -1,4 +1,13 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+
+@source "./**/*.{ts,tsx}";
+@source not "./**/*.test.{ts,tsx}";
+@source not "./**/node_modules/**";
+@source "../{index,privacy,settings,tos,trademarks}.html";
+
+@source inline("bg-[var(--foreground)]/4 bg-[var(--glass-bg)]/80 bg-[var(--token)] bg-black/65");
+@source inline("contents ease-in ease-out gap-12 h-[92dvh] h-dvh h-screen outline pt-[18vh] ring");
+@source inline("rounded-t-2xl scale-110 scale-125 tracking-[0.2em]");
 
 @font-face {
   font-family: "Outfit";
