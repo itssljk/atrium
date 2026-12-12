@@ -1,9 +1,16 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { settings, STORAGE_PREFIX, LEGACY_STORAGE_PREFIX } from "./settings";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { settings, STORAGE_PREFIX, LEGACY_STORAGE_PREFIX, SYNC_ITEM_QUOTA_BYTES } from "./settings";
 import { SETTINGS_SCHEMA, SYNC_KEYS } from "./settingsSchema";
 import { getMailUrl, getMailName } from "./useGeneralManager";
 describe("settings store", () => {
     beforeEach(() => {
+        window.localStorage.clear();
+    });
+    afterEach(() => {
+        vi.clearAllTimers();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
         window.localStorage.clear();
     });
     it("get returns fallback when key is unset", () => {
@@ -89,6 +96,128 @@ describe("settings store", () => {
         await Promise.resolve();
         expect(seen).toContain("username");
         unsub();
+    });
+    it("forwards browser storage events for atrium/slate keys and clear() to subscribers", async () => {
+        const seen: string[] = [];
+        const unsub = settings.subscribe((key) => seen.push(key));
+
+        window.dispatchEvent(new StorageEvent("storage", {
+            key: `${STORAGE_PREFIX}quicklinks`,
+            newValue: '[{"id":"a","title":"A","url":"https://a.example"}]',
+        }));
+        window.dispatchEvent(new StorageEvent("storage", {
+            key: "unrelated-key",
+            newValue: "ignored",
+        }));
+        await Promise.resolve();
+        expect(seen).toEqual(["quicklinks"]);
+
+        seen.length = 0;
+        window.dispatchEvent(new StorageEvent("storage", { key: null }));
+        await Promise.resolve();
+        expect(seen).toContain("quicklinks");
+        expect(seen).toContain("accent");
+        unsub();
+    });
+    it("preserves local edits and removals made while sync hydration is pending and uploads them", async () => {
+        vi.useFakeTimers();
+        let lock = Promise.resolve();
+        let resolveGet!: (items: Record<string, string>) => void;
+        const sync = {
+            get: vi.fn(() => new Promise<Record<string, string>>((resolve) => { resolveGet = resolve; })),
+            set: vi.fn().mockResolvedValue(undefined),
+            remove: vi.fn().mockResolvedValue(undefined),
+        };
+        vi.stubGlobal("browser", { storage: {
+            sync,
+            onChanged: { addListener: vi.fn() },
+        } });
+        vi.stubGlobal("navigator", {
+            locks: {
+                request: (_name: string, run: () => Promise<void>) => {
+                    const result = lock.then(run);
+                    lock = result.catch(() => {});
+                    return result;
+                },
+            },
+        });
+        vi.resetModules();
+        const { settings: fresh } = await import("./settings");
+        localStorage.setItem(`${STORAGE_PREFIX}settings-sync`, "true");
+        localStorage.setItem(`${STORAGE_PREFIX}accent`, "sage");
+        localStorage.setItem(`${STORAGE_PREFIX}username`, "LocalOld");
+
+        const hydration = fresh.hydrate();
+        await Promise.resolve();
+        expect(sync.get).toHaveBeenCalledOnce();
+
+        fresh.set("accent", "cyan");
+        fresh.remove("username");
+
+        resolveGet({
+            [`${STORAGE_PREFIX}accent`]: "rose",
+            [`${STORAGE_PREFIX}username`]: "RemoteUser",
+            [`${STORAGE_PREFIX}temp-unit`]: "fahrenheit",
+        });
+        await hydration;
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(fresh.get("accent")).toBe("cyan");
+        expect(fresh.get("username")).toBe("");
+        expect(fresh.get("temp-unit")).toBe("fahrenheit");
+        expect(sync.set).toHaveBeenCalledWith({ [`${STORAGE_PREFIX}accent`]: "cyan" });
+        expect(sync.remove).toHaveBeenCalledWith([`${STORAGE_PREFIX}username`, `${LEGACY_STORAGE_PREFIX}username`]);
+    });
+    it("guards oversized sync items from blocking other keys and prevents older hydration from reverting local list", async () => {
+        vi.useFakeTimers();
+        let lock = Promise.resolve();
+        const sync = {
+            QUOTA_BYTES_PER_ITEM: SYNC_ITEM_QUOTA_BYTES,
+            get: vi.fn().mockResolvedValue({
+                [`${STORAGE_PREFIX}quicklinks`]: JSON.stringify([{ id: "old", title: "Old", url: "https://old.example" }]),
+                [`${STORAGE_PREFIX}accent`]: "cyan",
+            }),
+            set: vi.fn().mockResolvedValue(undefined),
+            remove: vi.fn().mockResolvedValue(undefined),
+        };
+        vi.stubGlobal("browser", { storage: {
+            sync,
+            onChanged: { addListener: vi.fn() },
+        } });
+        vi.stubGlobal("navigator", {
+            locks: {
+                request: (_name: string, run: () => Promise<void>) => {
+                    const result = lock.then(run);
+                    lock = result.catch(() => {});
+                    return result;
+                },
+            },
+        });
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.resetModules();
+        const { settings: fresh } = await import("./settings");
+        localStorage.setItem(`${STORAGE_PREFIX}settings-sync`, "true");
+
+        const failures: Array<{ key: string; code: string }> = [];
+        const unsubErr = fresh.onSyncError((f) => failures.push({ key: f.key, code: f.code }));
+
+        const hugeQuicklinks = JSON.stringify([
+            { id: "huge", title: "Huge", url: `https://example.com/${"a".repeat(8500)}` },
+        ]);
+        fresh.set("quicklinks", hugeQuicklinks);
+        fresh.set("accent", "cyan");
+
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(sync.set).toHaveBeenCalledTimes(1);
+        expect(sync.set).toHaveBeenCalledWith({ [`${STORAGE_PREFIX}accent`]: "cyan" });
+        expect(failures).toEqual([{ key: "quicklinks", code: "quota" }]);
+        expect(fresh.getSyncFailures().quicklinks).toMatchObject({ key: "quicklinks", code: "quota" });
+        expect(warnSpy).toHaveBeenCalled();
+
+        await fresh.hydrate();
+        expect(fresh.get("quicklinks")).toBe(hugeQuicklinks);
+        unsubErr();
     });
 });
 describe("settings schema", () => {

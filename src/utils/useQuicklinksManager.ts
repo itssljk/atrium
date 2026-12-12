@@ -1,8 +1,21 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { DEFAULT_QUICKLINKS, type Quicklink } from "./quicklinks";
+import { type Quicklink } from "./quicklinks";
 import { settings } from "./settings";
-import { SETTINGS_SCHEMA, type QuicklinksStyle, type QuicklinksShape } from "./settingsSchema";
+import { type QuicklinksStyle, type QuicklinksShape } from "./settingsSchema";
 import { sanitizeUrl } from "./url";
+
+export interface QuicklinkSaveResult {
+    success: boolean;
+    error?: string;
+}
+
+const QUICKLINKS_MAX = 12;
+
+function readPersistedQuicklinks(): Quicklink[] {
+    if (typeof window === "undefined")
+        return [];
+    return settings.getValue("quicklinks");
+}
 
 export function useQuicklinksManager() {
     const [showQuicklinks, setShowQuicklinksState] = useState(() => {
@@ -51,8 +64,9 @@ export function useQuicklinksManager() {
             setShowKeycapsState(settings.get("settings-quicklinks-keycaps") !== "false");
             setShowLabelsState(settings.get("settings-quicklinks-labels") !== "false");
             setShowAddButtonState(settings.get("settings-quicklinks-add-button") !== "false");
-            const savedLinks = settings.get("quicklinks");
-            setQuicklinksState(savedLinks ? SETTINGS_SCHEMA.quicklinks.parse(savedLinks) : DEFAULT_QUICKLINKS);
+            const nextLinks = readPersistedQuicklinks();
+            quicklinksRef.current = nextLinks;
+            setQuicklinksState(nextLinks);
         };
         const unsubscribe = settings.subscribe((key) => {
             if (key === "quicklinks" || key.startsWith("settings-quicklinks")) {
@@ -86,61 +100,111 @@ export function useQuicklinksManager() {
         setShowAddButtonState(val);
         settings.set("settings-quicklinks-add-button", val ? "true" : "false");
     }, []);
-    const saveLinks = useCallback((updated: Quicklink[]) => {
+    const saveLinks = useCallback((updated: Quicklink[]): boolean => {
+        if (!settings.set("quicklinks", JSON.stringify(updated)))
+            return false;
         quicklinksRef.current = updated;
         setQuicklinksState(updated);
-        settings.set("quicklinks", JSON.stringify(updated));
+        return true;
     }, []);
 
-    const addOrEditLink = useCallback((title: string, url: string, iconType: "auto" | "emoji" | "text" = "auto", customIcon?: string, editingId?: string | null): boolean => {
-        if (!title.trim() || !url.trim())
-            return false;
+    const addOrEditLink = useCallback((title: string, url: string, iconType: "auto" | "emoji" | "text" = "auto", customIcon?: string, editingId?: string | null): QuicklinkSaveResult => {
+        if (!title.trim() || !url.trim()) {
+            return { success: false, error: "Please enter a valid shortcut name and http:// or https:// URL." };
+        }
         const safeUrl = sanitizeUrl(url, { allowHash: true, allowRelative: true, defaultHttps: true });
-        if (!safeUrl)
-            return false;
-        const current = quicklinksRef.current;
+        if (!safeUrl) {
+            return { success: false, error: "Please enter a valid http:// or https:// URL." };
+        }
+        const current = readPersistedQuicklinks();
+        const trimmedIcon = iconType !== "auto" && customIcon ? customIcon.trim() : undefined;
         let updated: Quicklink[];
         if (editingId) {
-            updated = current.map((l) => l.id === editingId
-                ? {
-                    ...l,
-                    title: title.trim(),
-                    url: safeUrl,
-                    iconType,
-                    customIcon: iconType !== "auto" && customIcon ? customIcon.trim() : undefined,
+            if (current.some((l) => l.id === editingId)) {
+                updated = current.map((l) => l.id === editingId
+                    ? {
+                        ...l,
+                        title: title.trim(),
+                        url: safeUrl,
+                        iconType,
+                        customIcon: trimmedIcon,
+                    }
+                    : l);
+            }
+            else {
+                if (current.length >= QUICKLINKS_MAX) {
+                    return { success: false, error: `Maximum of ${QUICKLINKS_MAX} shortcuts reached.` };
                 }
-                : l);
+                updated = [
+                    ...current,
+                    {
+                        id: editingId,
+                        title: title.trim(),
+                        url: safeUrl,
+                        iconType,
+                        customIcon: trimmedIcon,
+                    },
+                ];
+            }
         }
         else {
-            if (current.length >= 12)
-                return false;
+            if (current.length >= QUICKLINKS_MAX) {
+                return { success: false, error: `Maximum of ${QUICKLINKS_MAX} shortcuts reached.` };
+            }
             const newLink: Quicklink = {
                 id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
                 title: title.trim(),
                 url: safeUrl,
                 iconType,
-                customIcon: iconType !== "auto" && customIcon ? customIcon.trim() : undefined,
+                customIcon: trimmedIcon,
             };
             updated = [...current, newLink];
         }
-        saveLinks(updated);
-        return true;
+        if (!saveLinks(updated)) {
+            return {
+                success: false,
+                error: "Could not save shortcut. Browser storage may be full or unavailable. Free up space and try again.",
+            };
+        }
+        return { success: true };
     }, [saveLinks]);
 
-    const deleteLink = useCallback((id: string) => {
-        const updated = quicklinksRef.current.filter((l) => l.id !== id);
-        saveLinks(updated);
+    const deleteLink = useCallback((id: string): boolean => {
+        const current = readPersistedQuicklinks();
+        const updated = current.filter((l) => l.id !== id);
+        return saveLinks(updated);
     }, [saveLinks]);
 
-    const moveLink = useCallback((index: number, direction: "up" | "down") => {
-        const updated = [...quicklinksRef.current];
+    const moveLink = useCallback((idOrIndex: string | number, direction: "up" | "down"): boolean => {
+        const current = readPersistedQuicklinks();
+        const targetId = typeof idOrIndex === "string"
+            ? idOrIndex
+            : quicklinksRef.current[idOrIndex]?.id;
+        const index = targetId
+            ? current.findIndex((l) => l.id === targetId)
+            : (typeof idOrIndex === "number" ? idOrIndex : -1);
         const targetIdx = direction === "up" ? index - 1 : index + 1;
-        if (index < 0 || index >= updated.length || targetIdx < 0 || targetIdx >= updated.length)
-            return;
+        if (index < 0 || index >= current.length || targetIdx < 0 || targetIdx >= current.length)
+            return false;
+        const updated = [...current];
         const temp = updated[index];
         updated[index] = updated[targetIdx];
         updated[targetIdx] = temp;
-        saveLinks(updated);
+        return saveLinks(updated);
+    }, [saveLinks]);
+
+    const reorderLink = useCallback((sourceId: string, targetId: string): boolean => {
+        if (!sourceId || !targetId || sourceId === targetId)
+            return false;
+        const current = readPersistedQuicklinks();
+        const sourceIndex = current.findIndex((l) => l.id === sourceId);
+        const targetIndex = current.findIndex((l) => l.id === targetId);
+        if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex)
+            return false;
+        const updated = [...current];
+        const [draggedItem] = updated.splice(sourceIndex, 1);
+        updated.splice(targetIndex, 0, draggedItem);
+        return saveLinks(updated);
     }, [saveLinks]);
 
     return {
@@ -161,5 +225,6 @@ export function useQuicklinksManager() {
         addOrEditLink,
         deleteLink,
         moveLink,
+        reorderLink,
     };
 }

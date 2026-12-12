@@ -48,10 +48,11 @@ function hasOpenModalDialog(): boolean {
 
 export default function Quicklinks() {
     const [mounted, setMounted] = useState(false);
-    const { showQuicklinks, quicklinksStyle = "pills", quicklinksShape = "pill", showKeycaps = true, showLabels, showAddButton, quicklinks: links, addOrEditLink, deleteLink, saveLinks } = useQuicklinksManager();
+    const { showQuicklinks, quicklinksStyle = "pills", quicklinksShape = "pill", showKeycaps = true, showLabels, showAddButton, quicklinks: links, addOrEditLink, deleteLink, reorderLink } = useQuicklinksManager();
     const linksRef = useRef<Quicklink[]>(links);
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const draggedIndexRef = useRef<number | null>(null);
+    const draggedIdRef = useRef<string | null>(null);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
     const dragOverIndexRef = useRef<number | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -163,13 +164,9 @@ export default function Quicklinks() {
         e.preventDefault();
         if (!nameInput.trim() || !urlInput.trim())
             return;
-        if (!sanitizeUrl(urlInput.trim(), { allowHash: true, allowRelative: true, defaultHttps: true })) {
-            setModalError("Please enter a valid http:// or https:// URL.");
-            return;
-        }
-        const success = addOrEditLink(nameInput.trim(), urlInput.trim(), iconTypeInput, customIconInput.trim(), editingLink?.id);
-        if (!success) {
-            setModalError("Maximum limit of 12 shortcuts reached.");
+        const result = addOrEditLink(nameInput.trim(), urlInput.trim(), iconTypeInput, customIconInput.trim(), editingLink?.id);
+        if (!result.success) {
+            setModalError(result.error || "Could not save shortcut.");
             return;
         }
         closeModal();
@@ -178,13 +175,17 @@ export default function Quicklinks() {
     const handleDelete = () => {
         if (!editingLink)
             return;
-        deleteLink(editingLink.id);
+        if (!deleteLink(editingLink.id)) {
+            setModalError("Could not delete shortcut. Browser storage may be full or unavailable. Free up space and try again.");
+            return;
+        }
         closeModal();
     };
 
     const handleDragStart = (e: React.DragEvent, index: number) => {
         setDraggedIndex(index);
         draggedIndexRef.current = index;
+        draggedIdRef.current = linksRef.current[index]?.id ?? null;
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", index.toString());
     };
@@ -203,21 +204,21 @@ export default function Quicklinks() {
         setDraggedIndex(null);
         setDragOverIndex(null);
         draggedIndexRef.current = null;
+        draggedIdRef.current = null;
         dragOverIndexRef.current = null;
     };
 
     const handleDrop = (e: React.DragEvent, index: number) => {
         e.preventDefault();
-        const sourceIndex = draggedIndexRef.current;
-        if (sourceIndex === null || sourceIndex === index)
+        const sourceId = draggedIdRef.current;
+        const targetId = linksRef.current[index]?.id ?? null;
+        if (!sourceId || !targetId || sourceId === targetId)
             return;
-        const reordered = [...links];
-        const [draggedItem] = reordered.splice(sourceIndex, 1);
-        reordered.splice(index, 0, draggedItem);
-        saveLinks(reordered);
+        reorderLink(sourceId, targetId);
         setDraggedIndex(null);
         setDragOverIndex(null);
         draggedIndexRef.current = null;
+        draggedIdRef.current = null;
         dragOverIndexRef.current = null;
     };
 

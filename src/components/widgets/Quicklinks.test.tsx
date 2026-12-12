@@ -31,6 +31,7 @@ describe("Quicklinks redesigned archetypes", () => {
         act(() => root.unmount());
         container.remove();
         localStorage.clear();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
@@ -96,5 +97,44 @@ describe("Quicklinks redesigned archetypes", () => {
         await act(async () => root.render(<Quicklinks />));
 
         expect(container.querySelector(".quicklink-shelf")).toBeNull();
+    });
+
+    it("keeps the widget shortcut modal open with inline storage error when localStorage.setItem throws QuotaExceededError", async () => {
+        // jsdom's HTMLDialogElement may lack showModal/close
+        if (!HTMLDialogElement.prototype.showModal) {
+            HTMLDialogElement.prototype.showModal = function () {
+                this.setAttribute("open", "");
+            };
+        }
+        if (!HTMLDialogElement.prototype.close) {
+            HTMLDialogElement.prototype.close = function () {
+                this.removeAttribute("open");
+            };
+        }
+        await act(async () => root.render(<Quicklinks />));
+
+        const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Edit GitHub"]')!;
+        await act(async () => editBtn.click());
+
+        const dialog = document.querySelector("dialog")!;
+        expect(dialog).not.toBeNull();
+        const nameInput = dialog.querySelector<HTMLInputElement>('input[placeholder="e.g. GitHub"]')!;
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        await act(async () => {
+            setValue.call(nameInput, "GitHub Pro");
+            nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("Quota exceeded", "QuotaExceededError");
+        });
+
+        const saveBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save")!;
+        await act(async () => saveBtn.click());
+
+        expect(document.querySelector("dialog")).not.toBeNull();
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Could not save shortcut");
+        expect(nameInput.value).toBe("GitHub Pro");
+        expect(settings.getValue("quicklinks")).toEqual(sampleLinks);
     });
 });

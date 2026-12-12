@@ -32,6 +32,7 @@ describe("search provider selection", () => {
         act(() => root.unmount());
         container.remove();
         localStorage.clear();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
@@ -123,5 +124,86 @@ describe("search provider selection", () => {
         expect(container.querySelector('input[inputmode="search"]')?.getAttribute("placeholder")).toBe("Search Kagi...");
         expect(group.querySelector('button[aria-label="Edit Kagi"]')).not.toBeNull();
         expect(group.querySelector('button[aria-label="Delete Kagi"]')).toBeNull();
+    });
+
+    it("keeps custom engine and custom bang editors open with inline storage error on QuotaExceededError", async () => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+        // 1. Create a custom engine while storage works
+        const addEngineBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Add Engine"))!;
+        await act(async () => addEngineBtn.click());
+        let dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        let inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        await act(async () => {
+            setValue.call(inputs[0], "Kagi");
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+            setValue.call(inputs[1], "https://kagi.com/search?q=%s");
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Engine")!.click();
+        });
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+        // 2. Create a custom bang while storage works
+        const addBangBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Add Bang"))!;
+        await act(async () => addBangBtn.click());
+        dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        await act(async () => {
+            setValue.call(inputs[0], "!mb");
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+            setValue.call(inputs[1], "MyBang");
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+            setValue.call(inputs[2], "https://mybang.example/search?q=%s");
+            inputs[2].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Shortcut")!.click();
+        });
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+        // 3. Mock QuotaExceededError and edit custom engine
+        const setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("Quota exceeded", "QuotaExceededError");
+        });
+
+        await act(async () => group.querySelector<HTMLButtonElement>('button[aria-label="Edit Kagi"]')!.click());
+        dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        await act(async () => {
+            setValue.call(inputs[0], "Kagi Pro");
+            inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Engine")!.click();
+        });
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Could not save custom search engine");
+        expect(inputs[0].value).toBe("Kagi Pro");
+        expect(settings.getValue("custom-engines").map((e) => e.name)).toEqual(["Kagi"]);
+
+        // Close engine modal before testing custom bang edit
+        await act(async () => {
+            Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Cancel")!.click();
+        });
+
+        // 4. Edit custom bang under QuotaExceededError
+        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Edit MyBang"]')!.click());
+        dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        inputs = dialog.querySelectorAll<HTMLInputElement>("input");
+        await act(async () => {
+            setValue.call(inputs[1], "MyBang Pro");
+            inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Save Shortcut")!.click();
+        });
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+        expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Could not save custom bang");
+        expect(inputs[1].value).toBe("MyBang Pro");
+        expect(settings.getValue("custom-bangs").map((b) => b.name)).toEqual(["MyBang"]);
+
+        setItemSpy.mockRestore();
     });
 });

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getExportData, importSettingsFromJson, resetAllSettings } from "./backup";
+import { BACKUP_FORMAT_VERSION, getExportData, importSettingsFromJson, resetAllSettings } from "./backup";
 import { settings } from "./settings";
 import { SETTINGS_SCHEMA, SYNC_KEYS } from "./settingsSchema";
 import * as wallpaper from "./backgroundDb";
+import { getEngines } from "@/config/searchEngines";
 
 describe("backup and reset", () => {
     beforeEach(() => {
@@ -267,5 +268,92 @@ describe("backup and reset", () => {
         expect(settings.get("settings-greeting")).toBe("");
         await expect(resetAllSettings()).resolves.toBeUndefined();
         expect(clear).toHaveBeenCalledTimes(2);
+    });
+
+    it("restores unset values from full-snapshot v2 backups and clears post-export changes while keeping legacy merge behavior", async () => {
+        settings.set("username", "Alex");
+        const exported = getExportData();
+        expect(exported.formatVersion).toBe(BACKUP_FORMAT_VERSION);
+        expect(exported.unset).toContain("deleted-engines");
+        expect(exported.unset).toContain("accent");
+
+        settings.set("deleted-engines", JSON.stringify(["brave"]));
+        settings.set("accent", "cyan");
+        expect(getEngines().some((e) => e.id === "brave")).toBe(false);
+
+        const result = await importSettingsFromJson(JSON.stringify(exported));
+        expect(result.success).toBe(true);
+        expect(settings.get("deleted-engines")).toBe("");
+        expect(settings.get("accent")).toBe("");
+        expect(settings.get("username")).toBe("Alex");
+        expect(getEngines().some((e) => e.id === "brave")).toBe(true);
+
+        // Partial/legacy merge backup must keep existing values for omitted keys.
+        settings.set("accent", "violet");
+        const partialResult = await importSettingsFromJson(JSON.stringify({ username: "Sam" }));
+        expect(partialResult).toMatchObject({ success: true, importedCount: 1 });
+        expect(settings.get("username")).toBe("Sam");
+        expect(settings.get("accent")).toBe("violet");
+    });
+
+    it("validates every recognized setting before writing anything, including mail-style, weather-manual-location, duplicate/excess quicklinks, and non-string values", async () => {
+        settings.set("username", "KeepMe");
+        const setSpy = vi.spyOn(settings, "set");
+
+        const combinedBad = await importSettingsFromJson(JSON.stringify({
+            settings: {
+                username: "ShouldNotWrite",
+                "mail-style": "bogus",
+                "weather-manual-location": "{",
+                quicklinks: JSON.stringify([
+                    { id: "dup", title: "One", url: "https://one.example" },
+                    { id: "dup", title: "Two", url: "https://two.example" },
+                ]),
+            },
+        }));
+        expect(combinedBad).toMatchObject({ success: false, importedCount: 0 });
+        expect(combinedBad.error).toBeTruthy();
+        expect(setSpy).not.toHaveBeenCalled();
+        expect(settings.get("username")).toBe("KeepMe");
+
+        const cases: Array<Record<string, unknown>> = [
+            { username: "NoWrite", "mail-style": "bogus" },
+            { username: "NoWrite", "weather-manual-location": "{" },
+            {
+                username: "NoWrite",
+                quicklinks: JSON.stringify([
+                    { id: "dup", title: "One", url: "https://one.example" },
+                    { id: "dup", title: "Two", url: "https://two.example" },
+                ]),
+            },
+            {
+                username: "NoWrite",
+                quicklinks: JSON.stringify(Array.from({ length: 13 }, (_, i) => ({
+                    id: `id-${i}`,
+                    title: `Link ${i}`,
+                    url: `https://example.com/${i}`,
+                }))),
+            },
+            { username: 123 },
+            { "settings-glow": true },
+            { "bg-opacity": "5" },
+        ];
+        for (const badSettings of cases) {
+            setSpy.mockClear();
+            const res = await importSettingsFromJson(JSON.stringify({ settings: badSettings }));
+            expect(res).toMatchObject({ success: false, importedCount: 0 });
+            expect(res.error).toBeTruthy();
+            expect(setSpy).not.toHaveBeenCalled();
+        }
+
+        const validPartial = await importSettingsFromJson(JSON.stringify({
+            settings: {
+                "mail-style": "glass",
+                "weather-manual-location": JSON.stringify({ name: "Zurich, Switzerland", lat: 47.37, lon: 8.54 }),
+            },
+        }));
+        expect(validPartial).toMatchObject({ success: true, importedCount: 2 });
+        expect(settings.getValue("mail-style")).toBe("glass");
+        expect(settings.getValue("weather-manual-location")).toEqual({ name: "Zurich, Switzerland", lat: 47.37, lon: 8.54 });
     });
 });

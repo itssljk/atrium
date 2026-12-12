@@ -5,17 +5,29 @@ export const STORAGE_PREFIX = "atrium-";
 export const LEGACY_STORAGE_PREFIX = "slate-";
 export { SYNC_KEYS };
 
+export const SYNC_ITEM_QUOTA_BYTES = 8192;
+const UNSYNCED_KEYS_STORAGE_KEY = "sync-unsynced-keys";
+
 const EXTRA_RESET_KEYS = [
     "disabled-engines",
     "weather-cached-data",
     "weather-cached-location",
     "weather-location-granted",
     "quotes-cache-v2",
+    UNSYNCED_KEYS_STORAGE_KEY,
 ];
+
+export interface SyncWriteFailure {
+    key: string;
+    code: "quota" | "error";
+    message: string;
+    bytes?: number;
+}
 
 type SettingsListener = (key: string) => void;
 
 interface SyncStorageArea {
+    QUOTA_BYTES_PER_ITEM?: number;
     get(keys: string | string[] | null): Promise<Record<string, string>>;
     set(items: Record<string, string>): Promise<void>;
     remove(keys: string | string[]): Promise<void>;
@@ -124,6 +136,21 @@ const listeners = new Set<SettingsListener>();
 let notifyScheduled = false;
 const pendingNotifyKeys = new Set<string>();
 
+function handleStorageEvent(event: StorageEvent): void {
+    if (typeof window !== "undefined" && event.storageArea && event.storageArea !== window.localStorage)
+        return;
+    if (event.key === null) {
+        for (const key of [...Object.keys(SETTINGS_SCHEMA), ...EXTRA_RESET_KEYS]) {
+            scheduleNotify(key);
+        }
+        return;
+    }
+    const logical = logicalKey(event.key);
+    if (logical) {
+        scheduleNotify(logical);
+    }
+}
+
 function flushNotify(): void {
     notifyScheduled = false;
     const keys = Array.from(pendingNotifyKeys);
@@ -151,6 +178,152 @@ function scheduleNotify(key: string): void {
 const pendingSyncWrites = new Map<string, string>();
 let syncFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const SYNC_LOCK = "atrium-settings-sync";
+const activeHydrationMutations = new Set<Set<string>>();
+const syncFailures = new Map<string, SyncWriteFailure>();
+const syncErrorListeners = new Set<(failure: SyncWriteFailure) => void>();
+
+function recordHydrationLocalChange(key: string): void {
+    for (const tracked of activeHydrationMutations) {
+        tracked.add(key);
+    }
+}
+
+function utf8ByteLength(text: string): number {
+    if (typeof TextEncoder !== "undefined") {
+        return new TextEncoder().encode(text).length;
+    }
+    return text.length;
+}
+
+function estimateSyncItemBytes(storageKey: string, value: string): number {
+    return utf8ByteLength(storageKey) + utf8ByteLength(JSON.stringify(value));
+}
+
+function getMaxSyncItemBytes(area: SyncStorageArea): number {
+    return typeof area.QUOTA_BYTES_PER_ITEM === "number" && area.QUOTA_BYTES_PER_ITEM > 0
+        ? area.QUOTA_BYTES_PER_ITEM
+        : SYNC_ITEM_QUOTA_BYTES;
+}
+
+function readUnsyncedKeys(): Set<string> {
+    const raw = safeLocalStorage.getItem(fullKey(UNSYNCED_KEYS_STORAGE_KEY));
+    if (!raw)
+        return new Set();
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+            return new Set(parsed.filter((item): item is string => typeof item === "string"));
+        }
+    }
+    catch {
+    }
+    return new Set();
+}
+
+function writeUnsyncedKeys(keys: Set<string>): void {
+    const storageKey = fullKey(UNSYNCED_KEYS_STORAGE_KEY);
+    if (keys.size === 0) {
+        safeLocalStorage.removeItem(storageKey);
+        return;
+    }
+    safeLocalStorage.setItem(storageKey, JSON.stringify(Array.from(keys)));
+}
+
+function markKeyUnsynced(key: string): void {
+    const keys = readUnsyncedKeys();
+    if (!keys.has(key)) {
+        keys.add(key);
+        writeUnsyncedKeys(keys);
+    }
+}
+
+function clearUnsyncedKey(key: string): void {
+    const keys = readUnsyncedKeys();
+    if (keys.delete(key)) {
+        writeUnsyncedKeys(keys);
+    }
+}
+
+function reportSyncFailure(failure: SyncWriteFailure): void {
+    syncFailures.set(failure.key, failure);
+    console.warn(failure.message);
+    syncErrorListeners.forEach((listener) => {
+        try {
+            listener(failure);
+        }
+        catch (e) {
+            console.warn("Sync error listener threw:", e);
+        }
+    });
+}
+
+function clearSyncFailure(key: string): void {
+    syncFailures.delete(key);
+}
+
+async function writeSyncItems(area: SyncStorageArea, entries: Array<[string, string]>): Promise<void> {
+    if (entries.length === 0)
+        return;
+    const maxItemBytes = getMaxSyncItemBytes(area);
+    const items: Record<string, string> = {};
+    const candidateKeys: string[] = [];
+    for (const [key, value] of entries) {
+        const storageKey = fullKey(key);
+        const bytes = estimateSyncItemBytes(storageKey, value);
+        if (bytes > maxItemBytes) {
+            markKeyUnsynced(key);
+            reportSyncFailure({
+                key,
+                code: "quota",
+                bytes,
+                message: `Cannot sync "${key}" (${bytes} bytes exceeds ${maxItemBytes}-byte browser sync item quota). Kept locally.`,
+            });
+        }
+        else {
+            items[storageKey] = value;
+            candidateKeys.push(key);
+        }
+    }
+    if (candidateKeys.length === 0)
+        return;
+    candidateKeys.forEach((key) => markOwnWrite(fullKey(key)));
+    try {
+        await area.set(items);
+        candidateKeys.forEach((key) => {
+            clearUnsyncedKey(key);
+            clearSyncFailure(key);
+        });
+    }
+    catch (err) {
+        if (candidateKeys.length === 1) {
+            const key = candidateKeys[0];
+            markKeyUnsynced(key);
+            reportSyncFailure({
+                key,
+                code: "error",
+                message: `Failed to sync "${key}": ${err instanceof Error ? err.message : String(err)}`,
+            });
+            return;
+        }
+        for (const key of candidateKeys) {
+            const storageKey = fullKey(key);
+            try {
+                markOwnWrite(storageKey);
+                await area.set({ [storageKey]: items[storageKey] });
+                clearUnsyncedKey(key);
+                clearSyncFailure(key);
+            }
+            catch (itemErr) {
+                markKeyUnsynced(key);
+                reportSyncFailure({
+                    key,
+                    code: "error",
+                    message: `Failed to sync "${key}": ${itemErr instanceof Error ? itemErr.message : String(itemErr)}`,
+                });
+            }
+        }
+    }
+}
 
 async function withSyncLock(operation: () => Promise<void>): Promise<void> {
     if (typeof navigator !== "undefined" && navigator.locks)
@@ -169,18 +342,16 @@ function flushSyncWrites(): void {
         const area = getSyncArea();
         if (!area || !settings.isSyncEnabled())
             return;
-        const items: Record<string, string> = {};
+        const entries: Array<[string, string]> = [];
         for (const [key, value] of writes) {
             // A reset or a later write may have invalidated this queued value.
             if (settings.get(key) === value)
-                items[fullKey(key)] = value;
+                entries.push([key, value]);
         }
-        const itemKeys = Object.keys(items);
-        if (itemKeys.length > 0) {
-            itemKeys.forEach((k) => markOwnWrite(k));
-            await area.set(items);
-        }
-    }).catch(() => {});
+        await writeSyncItems(area, entries);
+    }).catch((err) => {
+        console.warn("Failed to flush synced settings:", err);
+    });
 }
 
 function scheduleSyncWrite(key: string, value: string): void {
@@ -254,23 +425,28 @@ export const settings = {
     isSyncAvailable(): boolean {
         return getSyncArea() !== null;
     },
+    getSyncFailures(): Record<string, SyncWriteFailure> {
+        return Object.fromEntries(syncFailures);
+    },
+    onSyncError(listener: (failure: SyncWriteFailure) => void): () => void {
+        syncErrorListeners.add(listener);
+        return () => {
+            syncErrorListeners.delete(listener);
+        };
+    },
     async syncAllToRemote(): Promise<void> {
         try {
             await withSyncLock(async () => {
                 const area = getSyncArea();
                 if (!area || !settings.isSyncEnabled())
                     return;
-                const items: Record<string, string> = {};
+                const entries: Array<[string, string]> = [];
                 for (const key of SYNC_KEYS) {
                     const val = settings.get(key);
                     if (val !== "")
-                        items[fullKey(key)] = val;
+                        entries.push([key, val]);
                 }
-                const itemKeys = Object.keys(items);
-                if (itemKeys.length > 0) {
-                    itemKeys.forEach((k) => markOwnWrite(k));
-                    await area.set(items);
-                }
+                await writeSyncItems(area, entries);
             });
         }
         catch (e) {
@@ -281,6 +457,7 @@ export const settings = {
         if (!safeLocalStorage.setItem(fullKey(key), value))
             return false;
         safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${key}`);
+        recordHydrationLocalChange(key);
         if (SYNC_KEYS.has(key) && settings.isSyncEnabled()) {
             markOwnWrite(fullKey(key));
             scheduleSyncWrite(key, value);
@@ -294,8 +471,13 @@ export const settings = {
         settings.set(def.key, serialized);
     },
     remove(key: string): void {
-        safeLocalStorage.removeItem(fullKey(key));
-        safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${key}`);
+        const removedPrimary = safeLocalStorage.removeItem(fullKey(key));
+        const removedLegacy = safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${key}`);
+        if (removedPrimary || removedLegacy) {
+            recordHydrationLocalChange(key);
+        }
+        clearUnsyncedKey(key);
+        clearSyncFailure(key);
         if (SYNC_KEYS.has(key) && settings.isSyncEnabled()) {
             pendingSyncWrites.delete(key);
             markOwnWrite(fullKey(key));
@@ -306,14 +488,23 @@ export const settings = {
                     markOwnWrite(`${LEGACY_STORAGE_PREFIX}${key}`);
                     await getSyncArea()?.remove([fullKey(key), `${LEGACY_STORAGE_PREFIX}${key}`]);
                 }
-            }).catch(() => {});
+            }).catch((err) => {
+                console.warn(`Failed to remove "${key}" from sync storage:`, err);
+            });
         }
         scheduleNotify(key);
     },
     subscribe(listener: SettingsListener): () => void {
+        const wasEmpty = listeners.size === 0;
         listeners.add(listener);
+        if (wasEmpty && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+            window.addEventListener("storage", handleStorageEvent);
+        }
         return () => {
-            listeners.delete(listener);
+            const deleted = listeners.delete(listener);
+            if (deleted && listeners.size === 0 && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+                window.removeEventListener("storage", handleStorageEvent);
+            }
         };
     },
     async resetUserSettings(): Promise<void> {
@@ -355,6 +546,7 @@ export const settings = {
                 syncFlushTimer = null;
                 pendingSyncWrites.clear();
                 ownWritesInFlight.clear();
+                syncFailures.clear();
             }
             catch {
                 throw new Error(removedSyncedSettings
@@ -369,6 +561,8 @@ export const settings = {
         const area = getSyncArea();
         if (!area)
             return;
+        const localChangesDuringHydration = new Set<string>();
+        activeHydrationMutations.add(localChangesDuringHydration);
         try {
             await withSyncLock(async () => {
                 if (!settings.isSyncEnabled())
@@ -387,9 +581,18 @@ export const settings = {
                         resolved.set(logical, { value: String(value ?? ""), isPrimary });
                     }
                 }
+                const unsyncedKeys = readUnsyncedKeys();
+                const maxItemBytes = getMaxSyncItemBytes(area);
                 for (const [logical, { value: nextValue }] of resolved) {
+                    if (localChangesDuringHydration.has(logical))
+                        continue;
+                    if (unsyncedKeys.has(logical))
+                        continue;
+                    const currentLocal = safeLocalStorage.getItem(fullKey(logical));
+                    if (currentLocal !== "" && estimateSyncItemBytes(fullKey(logical), currentLocal) > maxItemBytes)
+                        continue;
                     safeLocalStorage.removeItem(`${LEGACY_STORAGE_PREFIX}${logical}`);
-                    if (safeLocalStorage.getItem(fullKey(logical)) !== nextValue) {
+                    if (currentLocal !== nextValue) {
                         safeLocalStorage.setItem(fullKey(logical), nextValue);
                         scheduleNotify(logical);
                     }
@@ -398,6 +601,9 @@ export const settings = {
         }
         catch (e) {
             console.warn("Failed to hydrate settings from sync storage:", e);
+        }
+        finally {
+            activeHydrationMutations.delete(localChangesDuringHydration);
         }
     },
     startExternalSyncObserver(): void {
@@ -419,6 +625,7 @@ export const settings = {
             void withSyncLock(async () => {
                 if (!settings.isSyncEnabled())
                     return;
+                const unsyncedKeys = readUnsyncedKeys();
                 for (const [key, change] of Object.entries(changes)) {
                     if (consumeOwnWrite(key))
                         continue;
@@ -426,6 +633,8 @@ export const settings = {
                     if (!logical || !SYNC_KEYS.has(logical))
                         continue;
                     if (key.startsWith(LEGACY_STORAGE_PREFIX) && Object.prototype.hasOwnProperty.call(changes, fullKey(logical)))
+                        continue;
+                    if (unsyncedKeys.has(logical))
                         continue;
                     if (change.newValue === undefined) {
                         safeLocalStorage.removeItem(fullKey(logical));

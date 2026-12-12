@@ -22,14 +22,16 @@ export const safeLocalStorage = {
         }
         return false;
     },
-    removeItem(key: string): void {
+    removeItem(key: string): boolean {
         try {
             if (typeof window !== "undefined" && window.localStorage) {
                 window.localStorage.removeItem(key);
+                return true;
             }
         }
         catch (e) {
             console.warn(`localStorage.removeItem failed for key "${key}":`, e);
         }
+        return false;
     }
 };

@@ -74,17 +74,15 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
 
     const handleSaveShortcut = (e: React.FormEvent) => {
         e.preventDefault();
-        const saved = quicklinksManager.addOrEditLink(
+        const result = quicklinksManager.addOrEditLink(
             shortcutNameInput,
             shortcutUrlInput,
             shortcutIconTypeInput,
             shortcutCustomIconInput,
             editingShortcutId
         );
-        if (!saved) {
-            setShortcutError(!editingShortcutId && quicklinksManager.quicklinks.length >= 12
-                ? "Maximum of 12 shortcuts reached."
-                : "Please enter a valid shortcut name and http:// or https:// URL.");
+        if (!result.success) {
+            setShortcutError(result.error || "Could not save shortcut.");
             return;
         }
         setShortcutError(null);
@@ -472,7 +470,7 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
                   <div className="grid grid-cols-4 gap-1 shrink-0 sm:flex sm:items-center sm:gap-0.5">
                     <button
                       type="button"
-                      onClick={() => quicklinksManager.moveLink(idx, "up")}
+                      onClick={() => quicklinksManager.moveLink(link.id, "up")}
                       disabled={idx === 0}
                       className={`${shortcutActionClass} hover:text-[var(--accent)]`}
                       aria-label={`Move ${link.title} up`}
@@ -482,7 +480,7 @@ export default function QuicklinksPane({ quicklinksManager }: QuicklinksPaneProp
                     </button>
                     <button
                       type="button"
-                      onClick={() => quicklinksManager.moveLink(idx, "down")}
+                      onClick={() => quicklinksManager.moveLink(link.id, "down")}
                       disabled={idx === quicklinksManager.quicklinks.length - 1}
                       className={`${shortcutActionClass} hover:text-[var(--accent)]`}
                       aria-label={`Move ${link.title} down`}

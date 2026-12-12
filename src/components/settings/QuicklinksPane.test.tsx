@@ -34,6 +34,7 @@ describe("Quicklinks settings editor", () => {
         act(() => root.unmount());
         container.remove();
         localStorage.clear();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
@@ -109,5 +110,77 @@ describe("Quicklinks settings editor", () => {
         await act(async () => gridBtn.click());
         expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
         expect(settings.getValue("settings-quicklinks-style")).toBe("grid");
+    });
+
+    it("preserves shortcuts added in two un-reloaded tabs and syncs via storage events", async () => {
+        const container2 = document.createElement("div");
+        document.body.appendChild(container2);
+        const root2 = createRoot(container2);
+        await act(async () => root2.render(<ShortcutSettings />));
+
+        const buttonIn = (el: HTMLElement, name: string) => Array.from(el.querySelectorAll("button"))
+            .find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name)!;
+        const fieldIn = (el: HTMLElement, name: string) => Array.from(el.querySelectorAll("label"))
+            .find((l) => l.textContent?.trim() === name)?.control as HTMLInputElement;
+
+        // Tab 1 adds Alpha
+        await act(async () => buttonIn(container, "Add Link").click());
+        await fill(fieldIn(container, "Name"), "Alpha");
+        await fill(fieldIn(container, "URL"), "https://alpha.example");
+        await act(async () => buttonIn(container, "Save").click());
+
+        // Tab 2 (without reloading or receiving storage event yet) adds Beta
+        await act(async () => buttonIn(container2, "Add Link").click());
+        await fill(fieldIn(container2, "Name"), "Beta");
+        await fill(fieldIn(container2, "URL"), "https://beta.example");
+        await act(async () => buttonIn(container2, "Save").click());
+
+        // Simulate storage event reaching Tab 1 without reload
+        await act(async () => {
+            window.dispatchEvent(new StorageEvent("storage", {
+                key: "atrium-quicklinks",
+                newValue: localStorage.getItem("atrium-quicklinks"),
+            }));
+            await Promise.resolve();
+        });
+        expect(container.textContent).toContain("Alpha");
+        expect(container.textContent).toContain("Beta");
+
+        // Reload both tabs and verify both shortcuts survive
+        act(() => {
+            root.unmount();
+            root2.unmount();
+        });
+        root = createRoot(container);
+        const reloadedRoot2 = createRoot(container2);
+        await act(async () => {
+            root.render(<ShortcutSettings />);
+            reloadedRoot2.render(<ShortcutSettings />);
+        });
+
+        expect(container.textContent).toContain("Alpha");
+        expect(container.textContent).toContain("Beta");
+        expect(container2.textContent).toContain("Alpha");
+        expect(container2.textContent).toContain("Beta");
+
+        act(() => reloadedRoot2.unmount());
+        container2.remove();
+    });
+
+    it("keeps shortcut editor open with an inline storage error when localStorage.setItem throws QuotaExceededError", async () => {
+        await act(async () => button("Edit Docs").click());
+        await fill(field("Name"), "Docs Updated");
+
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("Quota exceeded", "QuotaExceededError");
+        });
+
+        await act(async () => button("Save").click());
+
+        const alert = container.querySelector('[role="alert"]');
+        expect(alert?.textContent).toContain("Could not save shortcut");
+        expect(field("Name").value).toBe("Docs Updated");
+        expect(field("URL").value).toBe("https://example.com/docs");
+        expect(settings.getValue("quicklinks")).toEqual(initialShortcuts);
     });
 });

@@ -70,7 +70,8 @@ export default function SupportPane({ onNavigate }: { onNavigate: (pane: Setting
             const result = await importSettingsFromJson(await file.text());
             const count = `Restored ${result.importedCount} ${result.importedCount === 1 ? "setting" : "settings"}.`;
             const detail = result.success ? result.warning : (result.error ?? "Could not restore settings.");
-            const message = [result.importedCount > 0 ? count : "", detail].filter(Boolean).join(" ");
+            const message = [result.importedCount > 0 ? count : "", detail].filter(Boolean).join(" ")
+                || (result.success ? "Backup restored. Settings already matched the backup." : "");
             setBackupStatus({ success: result.success, message, reload: result.importedCount > 0 });
         }
         catch {

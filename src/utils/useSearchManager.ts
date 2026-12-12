@@ -153,28 +153,34 @@ export function useSearchManager() {
         setAutoFocusState(val);
         settings.set("settings-search-autofocus", val ? "true" : "false");
     }, []);
-    const saveCustomEnginesList = useCallback((updated: CustomEngine[]) => {
+    const saveCustomEnginesList = useCallback((updated: CustomEngine[]): boolean => {
+        if (!settings.set("custom-engines", JSON.stringify(updated)))
+            return false;
         setCustomEngines(updated);
-        settings.set("custom-engines", JSON.stringify(updated));
+        return true;
     }, []);
     const deleteEngine = useCallback((id: string) => {
+        const currentEngines = typeof window === "undefined" ? customEngines : settings.getValue("custom-engines");
+        const currentDeleted = typeof window === "undefined" ? deletedEngineIds : settings.getValue("deleted-engines");
+        if (!ENGINES.some((e) => e.id === id)) {
+            const updatedCustom = currentEngines.filter((e) => e.id !== id);
+            if (!saveCustomEnginesList(updatedCustom))
+                return;
+        }
+        else {
+            const updatedDeleted = Array.from(new Set([...currentDeleted, id]));
+            if (!settings.set("deleted-engines", JSON.stringify(updatedDeleted)))
+                return;
+            setDeletedEngineIds(updatedDeleted);
+        }
         if (searchEngineId === id) {
-            const remaining = [...ENGINES, ...customEngines.map(toSearchEngine)].filter((e) => e.id !== id && !deletedEngineIds.includes(e.id));
+            const remaining = [...ENGINES, ...currentEngines.map(toSearchEngine)].filter((e) => e.id !== id && !currentDeleted.includes(e.id));
             if (remaining.length > 0) {
                 setSearchEngineId(remaining[0].id);
             }
             else {
                 setSearchEngineId("google");
             }
-        }
-        if (!ENGINES.some((e) => e.id === id)) {
-            const updatedCustom = customEngines.filter((e) => e.id !== id);
-            saveCustomEnginesList(updatedCustom);
-        }
-        else {
-            const updatedDeleted = Array.from(new Set([...deletedEngineIds, id]));
-            setDeletedEngineIds(updatedDeleted);
-            settings.set("deleted-engines", JSON.stringify(updatedDeleted));
         }
     }, [searchEngineId, customEngines, deletedEngineIds, setSearchEngineId, saveCustomEnginesList]);
     const restoreDefaultEngines = useCallback(() => {
@@ -199,14 +205,15 @@ export function useSearchManager() {
         catch {
             domain = "example.com";
         }
+        const currentEngines = typeof window === "undefined" ? customEngines : settings.getValue("custom-engines");
         let updated: CustomEngine[];
         if (editingId) {
-            updated = customEngines.map((e) => e.id === editingId
+            updated = currentEngines.map((e) => e.id === editingId
                 ? { ...e, name: name.trim(), url: formattedUrl, domain }
                 : e);
         }
         else {
-            if (customEngines.length >= CUSTOM_ENGINE_MAX)
+            if (currentEngines.length >= CUSTOM_ENGINE_MAX)
                 return { success: false, error: `Maximum of ${CUSTOM_ENGINE_MAX} custom engines reached.` };
             const newEngine: CustomEngine = {
                 id: generateUniqueId("custom"),
@@ -214,13 +221,19 @@ export function useSearchManager() {
                 url: formattedUrl,
                 domain,
             };
-            updated = [...customEngines, newEngine];
+            updated = [...currentEngines, newEngine];
         }
-        saveCustomEnginesList(updated);
+        if (!saveCustomEnginesList(updated)) {
+            return {
+                success: false,
+                error: "Could not save custom search engine. Browser storage may be full or unavailable. Free up space and try again.",
+            };
+        }
         return { success: true };
     }, [customEngines, saveCustomEnginesList]);
     const moveCustomEngine = useCallback((index: number, direction: "up" | "down") => {
-        const updated = [...customEngines];
+        const currentEngines = typeof window === "undefined" ? customEngines : settings.getValue("custom-engines");
+        const updated = [...currentEngines];
         const targetIdx = direction === "up" ? index - 1 : index + 1;
         if (index < 0 || index >= updated.length || targetIdx < 0 || targetIdx >= updated.length)
             return;
@@ -229,9 +242,11 @@ export function useSearchManager() {
         updated[targetIdx] = temp;
         saveCustomEnginesList(updated);
     }, [customEngines, saveCustomEnginesList]);
-    const saveCustomBangsList = useCallback((updated: CustomBang[]) => {
+    const saveCustomBangsList = useCallback((updated: CustomBang[]): boolean => {
+        if (!settings.set("custom-bangs", JSON.stringify(updated)))
+            return false;
         setCustomBangs(updated);
-        settings.set("custom-bangs", JSON.stringify(updated));
+        return true;
     }, []);
     const saveCustomBang = useCallback((bang: string, name: string, url: string, editingId?: string | null): {
         success: boolean;
@@ -262,18 +277,19 @@ export function useSearchManager() {
         catch {
             domain = "example.com";
         }
-        const isDuplicate = customBangs.some((b) => b.bang.toLowerCase() === normalizedBang && b.id !== editingId);
+        const currentBangs = typeof window === "undefined" ? customBangs : settings.getValue("custom-bangs");
+        const isDuplicate = currentBangs.some((b) => b.bang.toLowerCase() === normalizedBang && b.id !== editingId);
         if (isDuplicate) {
             return { success: false, error: `A custom bang with trigger ${normalizedBang} already exists.` };
         }
         let updated: CustomBang[];
         if (editingId) {
-            updated = customBangs.map((b) => b.id === editingId
+            updated = currentBangs.map((b) => b.id === editingId
                 ? { ...b, bang: normalizedBang, name: name.trim(), url: formattedUrl, domain }
                 : b);
         }
         else {
-            if (customBangs.length >= CUSTOM_BANGS_MAX) {
+            if (currentBangs.length >= CUSTOM_BANGS_MAX) {
                 return { success: false, error: `Maximum of ${CUSTOM_BANGS_MAX} custom bangs reached.` };
             }
             const newBang: CustomBang = {
@@ -283,22 +299,30 @@ export function useSearchManager() {
                 url: formattedUrl,
                 domain,
             };
-            updated = [...customBangs, newBang];
+            updated = [...currentBangs, newBang];
         }
-        saveCustomBangsList(updated);
+        if (!saveCustomBangsList(updated)) {
+            return {
+                success: false,
+                error: "Could not save custom bang. Browser storage may be full or unavailable. Free up space and try again.",
+            };
+        }
         return { success: true };
     }, [customBangs, saveCustomBangsList]);
     const deleteCustomBang = useCallback((id: string) => {
-        const updated = customBangs.filter((b) => b.id !== id);
+        const currentBangs = typeof window === "undefined" ? customBangs : settings.getValue("custom-bangs");
+        const updated = currentBangs.filter((b) => b.id !== id);
         saveCustomBangsList(updated);
     }, [customBangs, saveCustomBangsList]);
     const deleteDefaultBang = useCallback((bangToken: string, aliases: string[] = []) => {
         const lower = bangToken.toLowerCase();
         const aliasLowers = aliases.map((a) => a.toLowerCase());
         const toAdd = [lower, ...aliasLowers];
-        const updated = Array.from(new Set([...deletedBangs, ...toAdd]));
+        const currentDeleted = typeof window === "undefined" ? deletedBangs : settings.getValue("deleted-bangs");
+        const updated = Array.from(new Set([...currentDeleted, ...toAdd]));
+        if (!settings.set("deleted-bangs", JSON.stringify(updated)))
+            return;
         setDeletedBangs(updated);
-        settings.set("deleted-bangs", JSON.stringify(updated));
     }, [deletedBangs]);
     const restoreDefaultBangs = useCallback(() => {
         setDeletedBangs([]);
