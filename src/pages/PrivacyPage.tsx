@@ -31,7 +31,7 @@ const THIRD_PARTY_SERVICES = [
         feature: "Search Autocomplete",
         provider: "suggestqueries.google.com, duckduckgo.com, search.brave.com",
         dataSent: "Partial query text as you type (skipped when typing a !bang)",
-        when: "While typing in the search bar with Google, DuckDuckGo, or Brave selected (Ecosia, Startpage & custom engines do not send live suggestions)",
+        when: "While typing in the search bar with Google, DuckDuckGo, or Brave selected in extension builds or web deployments with a configured suggestion proxy (plain static web deployments, Ecosia, Startpage & custom engines do not send live suggestions)",
     },
     {
         feature: "Weather Forecasts & Air Quality",
@@ -52,10 +52,10 @@ const THIRD_PARTY_SERVICES = [
         when: "Only when searching for a city in Settings",
     },
     {
-        feature: "Shortcut Icons (Favicons)",
+        feature: "Site & Engine Icons (Favicons)",
         provider: "Google Favicon Service (www.google.com/s2/favicons)",
-        dataSent: "The shortcut’s domain name",
-        when: "When displaying shortcuts set to auto-icon (not sent for emoji or text-badge shortcuts)",
+        dataSent: "The requested domain name (quicklink shortcuts, search engines, and detected or suggested !bang domains)",
+        when: "When displaying quicklink shortcuts set to auto-icon, and in the search bar and Search settings for the active search engine, engine picker, and detected or suggested !bangs (the quicklink icon setting only controls shortcut icons)",
     },
     {
         feature: "Inspirational Quotes",
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
               <ul className="list-disc pl-4 flex flex-col gap-1.5 text-[15px] text-[var(--foreground)]/85 leading-relaxed">
                 <li>Search queries &amp; live suggestions (while typing)</li>
                 <li>Weather forecasts, optional AQI &amp; city lookups</li>
-                <li>Auto-fetched shortcut icons (by domain)</li>
+                <li>Site &amp; engine icons (auto-icon shortcuts, active search engine &amp; <LegalCode>!bang</LegalCode> domains)</li>
                 <li>Extension quotes &amp; online wallpapers</li>
               </ul>
             </div>
@@ -288,7 +288,7 @@ export default function PrivacyPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Location permission (optional):</strong> Your browser only asks if you use automatic weather. You can deny it and type a city manually instead, or turn weather off completely.
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Website access list (<LegalCode>host_permissions</LegalCode>):</strong> The extension is locked down so it can only talk to the specific weather, quote, suggestion, favicon, and wallpaper addresses listed above—nothing else.
+                <strong className="font-semibold text-[var(--foreground)]">Website permissions (<LegalCode>host_permissions</LegalCode>):</strong> These permissions let the extension fetch data directly across websites from the built-in weather, quote, suggestion, favicon, and wallpaper addresses listed above. They are not a complete blocklist or network allowlist—your browser can still load user-configured URLs (such as a pasted wallpaper image URL) and open any custom search engine, <LegalCode>!bang</LegalCode>, shortcut, or mail link you choose.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">Using Atrium as a website:</strong> If you visit a hosted web version of Atrium instead of installing the extension, the company hosting that website (like GitHub Pages) sees normal web visitor logs (IP address, browser, page requested) under their own privacy policy.
@@ -303,7 +303,7 @@ export default function PrivacyPage() {
                 <strong className="font-semibold text-[var(--foreground)]">Geolocation API (runtime prompt):</strong> Requested only when Weather is active in Automatic mode. Browser permission controls whether coordinates are exposed; revoking permission stops geolocation reads.
               </li>
               <li>
-                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Explicitly limited in <LegalCode>manifest.json</LegalCode> to <LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>air-quality-api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, <LegalCode>zenquotes.io</LegalCode>, <LegalCode>images4.imgbox.com</LegalCode>, and <LegalCode>thumbs4.imgbox.com</LegalCode>.
+                <strong className="font-semibold text-[var(--foreground)]">Scoped <LegalCode>host_permissions</LegalCode>:</strong> Grants the extension cross-origin request access in <LegalCode>manifest.json</LegalCode> to the built-in service hosts (<LegalCode>suggestqueries.google.com</LegalCode>, <LegalCode>www.google.com/s2/favicons</LegalCode>, <LegalCode>duckduckgo.com</LegalCode>, <LegalCode>search.brave.com</LegalCode>, <LegalCode>api.open-meteo.com</LegalCode>, <LegalCode>air-quality-api.open-meteo.com</LegalCode>, <LegalCode>geocoding-api.open-meteo.com</LegalCode>, <LegalCode>api.bigdatacloud.net</LegalCode>, <LegalCode>nominatim.openstreetmap.org</LegalCode>, <LegalCode>www.bing.com</LegalCode>, <LegalCode>bing.biturl.top</LegalCode>, <LegalCode>zenquotes.io</LegalCode>, <LegalCode>images4.imgbox.com</LegalCode>, and <LegalCode>thumbs4.imgbox.com</LegalCode>). These permissions are not a complete network allowlist: the browser can still load subresources from user-configured URLs (such as a pasted wallpaper image URL) and navigate to user-selected search engines, <LegalCode>!bang</LegalCode> targets, shortcuts, or mail URLs.
               </li>
               <li>
                 <strong className="font-semibold text-[var(--foreground)]">Static web hosting:</strong> Hosted web deployments serve static assets through a web hosting provider (e.g., GitHub Pages or a self-hosted server), which may record standard HTTP access logs under that host&apos;s own privacy policy.
@@ -317,12 +317,12 @@ export default function PrivacyPage() {
           {isPlain ? (
             <>
               <p>
-                You can make Atrium completely quiet on the network whenever you want:
+                You can limit most of Atrium&apos;s network requests whenever you want:
               </p>
               <LegalList>
-                <li>Use the <strong>Obsidian</strong> default background (or upload your own image from disk) so no wallpaper is fetched online.</li>
+                <li>Use the <strong>Obsidian</strong> default background (or upload your own image from disk) so no wallpaper is fetched online or from a pasted image URL.</li>
                 <li>Turn off <strong>Weather</strong>, or pick a city manually instead of sharing GPS/location.</li>
-                <li>Switch shortcut icons to <strong>Emoji</strong> or <strong>Text badges</strong> so Google isn&apos;t asked for website icons.</li>
+                <li>Switch shortcut icons to <strong>Emoji</strong> or <strong>Text badges</strong> to stop Google favicon requests for quicklinks. Note that the quicklink icon setting only controls shortcut icons—the search bar and Search settings still ask Google&apos;s favicon service for icons of the active search engine, engine picker entries, and detected or suggested <LegalCode>!bang</LegalCode> domains.</li>
                 <li>Pick <strong>Ecosia</strong>, <strong>Startpage</strong>, or a custom search engine if you don&apos;t want live autocomplete requests sent while typing.</li>
                 <li>Leave <strong>Settings Sync</strong> turned off, and use <strong>Export Backup</strong> or <strong>Reset Settings</strong> anytime.</li>
               </LegalList>
@@ -333,7 +333,7 @@ export default function PrivacyPage() {
           ) : (
             <>
               <p>
-                You control which external requests Atrium makes: selecting the Default gradient or a local upload eliminates wallpaper requests; disabling Weather or choosing a manual city avoids browser geolocation; setting shortcuts to emoji or text badges avoids favicon lookups; choosing Ecosia, Startpage, or a custom engine avoids live search suggestion fetches; and keeping Settings Sync disabled keeps all configuration on-device.
+                You control most external requests Atrium makes: selecting the Default gradient or a local upload eliminates remote and user-pasted wallpaper requests; disabling Weather or choosing a manual city avoids browser geolocation; setting shortcuts to emoji or text badges stops favicon lookups for quicklinks (this quicklink icon setting only controls shortcut icons—the search bar and Search settings still request Google&apos;s favicon service for the active search engine, engine picker, and detected or suggested <LegalCode>!bang</LegalCode> domains); choosing Ecosia, Startpage, or a custom engine avoids live search suggestion fetches; and keeping Settings Sync disabled keeps all configuration on-device.
               </p>
               <p>
                 Atrium validates and sanitizes URLs, hex colors, and imported backup JSON locally before storing or rendering them, and extension builds enforce a strict Content Security Policy (<LegalCode>script-src &apos;self&apos;; object-src &apos;self&apos;</LegalCode>). Because data resides on your device, local security depends on your browser profile and operating system security—keep your browser updated.

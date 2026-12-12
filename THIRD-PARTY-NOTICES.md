@@ -68,10 +68,14 @@ package's license and include required notices when redistributing.
   custom provider): the app opens the selected provider when you activate the
   mail shortcut; the provider receives the normal navigation request.
 - **Google Favicon Service** (`www.google.com/s2/favicons`): receives the
-  shortcut domain requested for a displayed icon.
+  domain name requested for displayed icons—both quicklink shortcuts set to
+  auto-icon and the active search engine, engine picker, Search settings, and
+  detected or suggested `!bang` domains in the search bar. The quicklink icon
+  setting only controls shortcut icons, not search bar or Search settings icons.
 - **Search Suggestions** (`suggestqueries.google.com`, `duckduckgo.com`,
-  `search.brave.com`): live autocomplete when supported; partial query text is
-  sent to the selected provider's suggestion endpoint.
+  `search.brave.com`): live autocomplete when supported (extension builds, or
+  web deployments with an explicitly configured suggestion proxy transport);
+  partial query text is sent to the selected provider's suggestion endpoint.
 - **Search Engines & Built-in Bangs**: submitting a search navigates to your
   selected search provider (Google, DuckDuckGo, Brave Search, Ecosia,
   Startpage, or a custom engine) or a built-in/custom `!bang` destination.

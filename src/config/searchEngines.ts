@@ -88,6 +88,37 @@ export const SEARCH_BANGS: Record<string, BangDefinition> = {
     "!py": { bang: "!py", name: "Python Docs", url: "https://docs.python.org/3/search.html?q=%s", domain: "docs.python.org" },
 };
 
+function resolveWebSuggestProxyBase(): string | null {
+    const raw = typeof import.meta.env.VITE_WEB_SUGGEST_PROXY === "string"
+        ? import.meta.env.VITE_WEB_SUGGEST_PROXY.trim()
+        : "";
+    if (raw) {
+        const lower = raw.toLowerCase();
+        if (lower === "false" || lower === "0" || lower === "off")
+            return null;
+        if (lower === "true" || lower === "1" || lower === "on")
+            return "";
+        if (raw.startsWith("/") && !raw.startsWith("//")) {
+            return raw.replace(/\/+$/, "");
+        }
+        const safeUrl = sanitizeHttpUrl(raw, false);
+        if (safeUrl) {
+            return safeUrl.replace(/\/+$/, "");
+        }
+        return null;
+    }
+    // Vite dev server automatically mounts the same-origin proxy routes from vite.config.ts.
+    // Production static builds and tests require explicit opt-in via VITE_WEB_SUGGEST_PROXY.
+    if (import.meta.env.DEV && import.meta.env.MODE === "development") {
+        return "";
+    }
+    return null;
+}
+
+export function hasWebSuggestTransport(): boolean {
+    return resolveWebSuggestProxyBase() !== null;
+}
+
 export function isSuggestEngine(e: SearchEngine): e is SuggestEngine {
     return !!e.suggestUrl && !!e.parseSuggestions;
 }
@@ -95,18 +126,24 @@ export function isSuggestEngine(e: SearchEngine): e is SuggestEngine {
 export function supportsRemoteSuggestions(e: SearchEngine): e is SuggestEngine {
     if (!isSuggestEngine(e))
         return false;
-    return isExtensionContext() || !!e.webSuggestPath;
+    if (isExtensionContext())
+        return true;
+    return !!e.webSuggestPath && resolveWebSuggestProxyBase() !== null;
 }
 
-export function resolveSuggestUrl(e: SuggestEngine): string {
-    if (isExtensionContext() || !e.webSuggestPath) {
+export function resolveSuggestUrl(e: SuggestEngine): string | null {
+    if (isExtensionContext()) {
         return e.suggestUrl;
     }
-    return e.webSuggestPath;
+    const proxyBase = resolveWebSuggestProxyBase();
+    if (!e.webSuggestPath || proxyBase === null) {
+        return null;
+    }
+    return `${proxyBase}${e.webSuggestPath}`;
 }
 
-export function suggestionTransport(_e: SuggestEngine): "fetch" {
-    return "fetch";
+export function suggestionTransport(e: SuggestEngine): "fetch" | "none" {
+    return supportsRemoteSuggestions(e) ? "fetch" : "none";
 }
 
 function parseGoogleSuggest(data: unknown): string[] {
@@ -500,11 +537,14 @@ const suggestionCache = new Map<string, string[]>();
 const SUGGESTION_CACHE_MAX = 128;
 
 export async function fetchSuggestionsForEngine(e: SuggestEngine, query: string, signal?: AbortSignal): Promise<string[]> {
+    const baseUrl = resolveSuggestUrl(e);
+    if (!baseUrl)
+        return [];
     const cacheKey = `${e.id}:${query}`;
     const cached = suggestionCache.get(cacheKey);
     if (cached)
         return cached;
-    const url = `${resolveSuggestUrl(e)}${encodeURIComponent(query)}`;
+    const url = `${baseUrl}${encodeURIComponent(query)}`;
     const data = await fetchSuggestion(url, signal);
     const parsed = e.parseSuggestions(data).slice(0, 8);
     if (suggestionCache.size >= SUGGESTION_CACHE_MAX) {

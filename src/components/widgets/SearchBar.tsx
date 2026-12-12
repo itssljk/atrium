@@ -93,7 +93,13 @@ export default function SearchBar() {
     const triggerRef = useRef<HTMLButtonElement>(null);
     const engineOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const suggestTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
+    const suggestAbortRef = useRef<AbortController | null>(null);
+    const suggestRequestIdRef = useRef(0);
+    const dismissedRef = useRef(false);
+    const [suggestionState, setSuggestionState] = useState<{
+        key: string;
+        items: SuggestionItem[];
+    }>({ key: "", items: [] });
     const [activeIndex, setActiveIndex] = useState(-1);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [isEngineMenuOpen, setIsEngineMenuOpen] = useState(false);
@@ -105,77 +111,117 @@ export default function SearchBar() {
     });
 
     const activeEngine = engines.find((item) => item.id === selectedEngineId) || engines[0];
+    const trimmedQuery = query.trim();
+    const activeSuggestionKey = `${activeEngine.id}\0${trimmedQuery}`;
+    const activeSuggestions = suggestionState.key === activeSuggestionKey ? suggestionState.items : [];
     const detectedBang = useMemo(() => {
         return detectBang(query, engines, customBangs, deletedBangs);
     }, [query, engines, customBangs, deletedBangs]);
     const [shortcutLabel, setShortcutLabel] = useState("/");
 
+    const cancelPendingSuggestions = useCallback(() => {
+        if (suggestTimer.current !== undefined) {
+            clearTimeout(suggestTimer.current);
+            suggestTimer.current = undefined;
+        }
+        if (suggestAbortRef.current) {
+            suggestAbortRef.current.abort();
+            suggestAbortRef.current = null;
+        }
+        suggestRequestIdRef.current += 1;
+    }, []);
+
+    const closeSuggestions = useCallback(() => {
+        setShowSuggestions(false);
+        setActiveIndex(-1);
+    }, []);
+
+    const dismissSuggestions = useCallback(() => {
+        dismissedRef.current = true;
+        cancelPendingSuggestions();
+        closeSuggestions();
+    }, [cancelPendingSuggestions, closeSuggestions]);
+
     useEffect(() => {
         if (!isMounted)
             return;
+        cancelPendingSuggestions();
+        if (dismissedRef.current)
+            return;
         let active = true;
-        const controller = new AbortController();
-        const trimmed = query.trim();
+        const requestId = suggestRequestIdRef.current;
+        const trimmed = trimmedQuery;
         if (trimmed.startsWith("!") && !trimmed.includes(" ")) {
             const bangMatches = getBangSuggestions(trimmed, 6, customBangs, deletedBangs);
             if (bangMatches.length > 0) {
-                setSuggestions(bangMatches.map((b) => ({ type: "bang" as const, ...b })));
+                setSuggestionState({
+                    key: activeSuggestionKey,
+                    items: bangMatches.map((b) => ({ type: "bang" as const, ...b })),
+                });
                 setShowSuggestions(true);
                 setActiveIndex(-1);
             }
             else {
-                setSuggestions([]);
+                setSuggestionState({ key: "", items: [] });
                 setShowSuggestions(false);
+                setActiveIndex(-1);
             }
             return;
         }
         if (trimmed.startsWith("!") || detectedBang?.isTrailing) {
-            setSuggestions([]);
+            setSuggestionState({ key: "", items: [] });
             setShowSuggestions(false);
             setActiveIndex(-1);
             return;
         }
         if (!trimmed || trimmed.length < 2) {
-            setSuggestions([]);
+            setSuggestionState({ key: "", items: [] });
             setShowSuggestions(false);
             setActiveIndex(-1);
             return;
         }
         if (!activeEngine || !supportsRemoteSuggestions(activeEngine)) {
-            setSuggestions([]);
+            setSuggestionState({ key: "", items: [] });
             setShowSuggestions(false);
+            setActiveIndex(-1);
             return;
         }
-        if (suggestTimer.current)
-            clearTimeout(suggestTimer.current);
+        setSuggestionState((prev) => (prev.key === activeSuggestionKey ? prev : { key: "", items: [] }));
+        setActiveIndex(-1);
+        setShowSuggestions(false);
+        const controller = new AbortController();
+        suggestAbortRef.current = controller;
         suggestTimer.current = setTimeout(async () => {
+            suggestTimer.current = undefined;
+            if (!active || controller.signal.aborted || requestId !== suggestRequestIdRef.current || dismissedRef.current)
+                return;
             try {
                 const parsed = await fetchSuggestionsForEngine(activeEngine, trimmed, controller.signal);
-                if (!active || controller.signal.aborted)
+                if (!active || controller.signal.aborted || requestId !== suggestRequestIdRef.current || dismissedRef.current)
                     return;
-                setSuggestions(parsed.map((text) => ({ type: "query" as const, text })));
+                const items = parsed.map((text) => ({ type: "query" as const, text }));
+                setSuggestionState({ key: activeSuggestionKey, items });
                 setActiveIndex(-1);
-                setShowSuggestions(containerRef.current?.contains(document.activeElement) ?? false);
+                setShowSuggestions(items.length > 0 && (containerRef.current?.contains(document.activeElement) ?? false));
             }
             catch {
-                if (!active || controller.signal.aborted)
+                if (!active || controller.signal.aborted || requestId !== suggestRequestIdRef.current)
                     return;
-                setSuggestions([]);
+                setSuggestionState({ key: "", items: [] });
                 setShowSuggestions(false);
+                setActiveIndex(-1);
+            }
+            finally {
+                if (suggestAbortRef.current === controller) {
+                    suggestAbortRef.current = null;
+                }
             }
         }, 250);
         return () => {
             active = false;
-            controller.abort();
-            if (suggestTimer.current)
-                clearTimeout(suggestTimer.current);
+            cancelPendingSuggestions();
         };
-    }, [query, activeEngine, isMounted, detectedBang, customBangs, deletedBangs]);
-
-    const closeSuggestions = () => {
-        setShowSuggestions(false);
-        setActiveIndex(-1);
-    };
+    }, [activeSuggestionKey, trimmedQuery, activeEngine, isMounted, detectedBang, customBangs, deletedBangs, cancelPendingSuggestions]);
 
     const navigateToUrl = (rawUrl: string, resetAfter: boolean) => {
         const finalUrl = sanitizeHttpUrl(rawUrl, false);
@@ -195,12 +241,14 @@ export default function SearchBar() {
 
     const selectSuggestion = (item: SuggestionItem) => {
         if (item.type === "bang") {
+            dismissedRef.current = false;
             inputRef.current?.focus();
             setQuery(`${item.bang} `);
             closeSuggestions();
             return;
         }
         const { url: finalUrl } = parseSearchQuery(item.text.trim(), activeEngine, engines, customBangs, deletedBangs);
+        cancelPendingSuggestions();
         if (settings.get("settings-search-new-tab") !== "true") {
             setQuery(item.text);
         }
@@ -209,27 +257,36 @@ export default function SearchBar() {
     };
 
     const handleSuggestionKeys = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (!showSuggestions || suggestions.length === 0 || event.nativeEvent.isComposing)
+        if (event.nativeEvent.isComposing || isEngineMenuOpen)
             return;
         if (event.key === "Escape") {
-            inputRef.current?.focus();
-            closeSuggestions();
+            const wasOpen = suggestionsVisible;
+            const hadPending = suggestTimer.current !== undefined || suggestAbortRef.current !== null;
+            dismissSuggestions();
+            if (wasOpen || hadPending) {
+                event.preventDefault();
+            }
+            if (wasOpen && document.activeElement !== inputRef.current) {
+                inputRef.current?.focus();
+            }
             return;
         }
+        if (!suggestionsVisible || activeSuggestions.length === 0)
+            return;
         // A focused button handles Enter and Space through its native click.
         if (event.target !== inputRef.current)
             return;
         if (event.key === "ArrowDown") {
             event.preventDefault();
-            setActiveIndex((index) => (index + 1) % suggestions.length);
+            setActiveIndex((index) => (index + 1) % activeSuggestions.length);
         }
         if (event.key === "ArrowUp") {
             event.preventDefault();
-            setActiveIndex((index) => index > 0 ? index - 1 : suggestions.length - 1);
+            setActiveIndex((index) => index > 0 ? index - 1 : activeSuggestions.length - 1);
         }
-        if (event.key === "Enter" && suggestions[activeIndex]) {
+        if (event.key === "Enter" && activeSuggestions[activeIndex]) {
             event.preventDefault();
-            selectSuggestion(suggestions[activeIndex]);
+            selectSuggestion(activeSuggestions[activeIndex]);
         }
     };
 
@@ -459,12 +516,12 @@ export default function SearchBar() {
         return null;
     })();
 
-    const suggestionsVisible = showSuggestions && suggestions.length > 0 && !isEngineMenuOpen;
+    const suggestionsVisible = showSuggestions && activeSuggestions.length > 0 && !isEngineMenuOpen;
     // The shortcut hint is only rendered while the search surface is idle. It is mounted and
     // unmounted instead of fading with opacity so focus moves inside the bar (engine switch,
     // suggestion list, dropdown close) can never briefly paint it at the right edge.
     const showShortcutHint = !query && !isEngineMenuOpen && !isSearchFocused;
-    const activeOptionId = suggestionsVisible && activeIndex >= 0 && activeIndex < suggestions.length
+    const activeOptionId = suggestionsVisible && activeIndex >= 0 && activeIndex < activeSuggestions.length
         ? `${listboxId}-option-${activeIndex}`
         : undefined;
 
@@ -478,12 +535,16 @@ export default function SearchBar() {
         if (!query.trim())
             return;
         const { url: finalUrl } = parseSearchQuery(query.trim(), activeEngine, engines, customBangs, deletedBangs);
-        setShowSuggestions(false);
-        setActiveIndex(-1);
+        cancelPendingSuggestions();
+        closeSuggestions();
         navigateToUrl(finalUrl, true);
     };
 
     const handleClear = () => {
+        dismissedRef.current = false;
+        cancelPendingSuggestions();
+        setSuggestionState({ key: "", items: [] });
+        closeSuggestions();
         setQuery("");
         inputRef.current?.focus();
     };
@@ -528,9 +589,12 @@ export default function SearchBar() {
               />
             </button>
 
-            <input ref={inputRef} type="text" role="combobox" aria-label="Search the web" aria-expanded={suggestionsVisible} aria-controls={suggestionsVisible ? listboxId : undefined} aria-autocomplete="list" aria-activedescendant={activeOptionId} inputMode="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} onFocus={() => {
+            <input ref={inputRef} type="text" role="combobox" aria-label="Search the web" aria-expanded={suggestionsVisible} aria-controls={suggestionsVisible ? listboxId : undefined} aria-autocomplete="list" aria-activedescendant={activeOptionId} inputMode="search" enterKeyHint="search" value={query} onChange={(e) => {
+            dismissedRef.current = false;
+            setQuery(e.target.value);
+        }} onFocus={() => {
             setIsEngineMenuOpen(false);
-            if (suggestions.length > 0)
+            if (!dismissedRef.current && activeSuggestions.length > 0)
                 setShowSuggestions(true);
         }} placeholder={!isMounted
             ? "Search..."
@@ -640,7 +704,7 @@ export default function SearchBar() {
 
         {suggestionsVisible && (<div className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 animate-liquid-drop max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-auto max-sm:bottom-[max(1rem,var(--safe-area-bottom))]">
             <div id={listboxId} role="listbox" aria-label="Search suggestions" className={`search-suggestions ${dropdownRadiusClass} ${searchStyle === "solid" ? "solid-dropdown" : "glass-dropdown"} overflow-hidden py-1 px-1 max-sm:shadow-2xl`}>
-              {suggestions.map((item, i) => {
+              {activeSuggestions.map((item, i) => {
                 const isActive = i === activeIndex;
                 const optionId = `${listboxId}-option-${i}`;
                 if (item.type === "bang") {

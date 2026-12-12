@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { ENGINES, getEngines, parseSearchQuery, detectBang, getBangSuggestions, isSuggestEngine, supportsRemoteSuggestions, resolveSuggestUrl, suggestionTransport, } from "./searchEngines";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { ENGINES, getEngines, parseSearchQuery, detectBang, getBangSuggestions, isSuggestEngine, supportsRemoteSuggestions, resolveSuggestUrl, suggestionTransport, fetchSuggestionsForEngine, hasWebSuggestTransport } from "./searchEngines";
 import { settings } from "@/utils/settings";
 describe("searchEngines configuration", () => {
     beforeEach(() => {
         window.localStorage.clear();
+    });
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
     it("contains curated default engines with privacy metadata", () => {
         const ids = ENGINES.map((e) => e.id);
@@ -31,23 +36,75 @@ describe("searchEngines configuration", () => {
             expect(engine.parseSuggestions?.(null)).toEqual([]);
         }
     });
-    it("supportsRemoteSuggestions gates on transport availability outside extensions", () => {
+    it("disables remote suggestions by default in static web context without calling fetch", async () => {
         const byId = Object.fromEntries(ENGINES.map((e) => [e.id, e]));
+        const [google, ddg, brave] = ENGINES.filter(isSuggestEngine);
+        const fetchSpy = vi.fn();
+        vi.stubGlobal("fetch", fetchSpy);
+
+        expect(hasWebSuggestTransport()).toBe(false);
+        expect(supportsRemoteSuggestions(byId.google)).toBe(false);
+        expect(supportsRemoteSuggestions(byId.duckduckgo)).toBe(false);
+        expect(supportsRemoteSuggestions(byId.brave)).toBe(false);
+        expect(supportsRemoteSuggestions(byId.ecosia)).toBe(false);
+        expect(isSuggestEngine(byId.startpage)).toBe(false);
+        expect(supportsRemoteSuggestions(byId.startpage)).toBe(false);
+
+        expect(suggestionTransport(google)).toBe("none");
+        expect(suggestionTransport(ddg)).toBe("none");
+        expect(suggestionTransport(brave)).toBe("none");
+        expect(resolveSuggestUrl(google)).toBeNull();
+        expect(resolveSuggestUrl(ddg)).toBeNull();
+        expect(resolveSuggestUrl(brave)).toBeNull();
+
+        await expect(fetchSuggestionsForEngine(google, "weather")).resolves.toEqual([]);
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+    it("enables remote suggestions in web context when VITE_WEB_SUGGEST_PROXY is configured", () => {
+        const byId = Object.fromEntries(ENGINES.map((e) => [e.id, e]));
+        const [google, ddg, brave] = ENGINES.filter(isSuggestEngine);
+
+        vi.stubEnv("VITE_WEB_SUGGEST_PROXY", "true");
+        expect(hasWebSuggestTransport()).toBe(true);
         expect(supportsRemoteSuggestions(byId.google)).toBe(true);
         expect(supportsRemoteSuggestions(byId.duckduckgo)).toBe(true);
         expect(supportsRemoteSuggestions(byId.brave)).toBe(true);
         expect(supportsRemoteSuggestions(byId.ecosia)).toBe(false);
-        expect(isSuggestEngine(byId.startpage)).toBe(false);
         expect(supportsRemoteSuggestions(byId.startpage)).toBe(false);
-    });
-    it("resolveSuggestUrl and suggestionTransport use fetch and per-build routes", () => {
-        const [google, ddg, brave] = ENGINES.filter(isSuggestEngine);
         expect(suggestionTransport(google)).toBe("fetch");
         expect(suggestionTransport(ddg)).toBe("fetch");
         expect(suggestionTransport(brave)).toBe("fetch");
         expect(resolveSuggestUrl(google)).toBe("/google-suggest/complete/search?client=chrome&q=");
         expect(resolveSuggestUrl(ddg)).toBe("/ddg-ac/ac/?type=list&q=");
         expect(resolveSuggestUrl(brave)).toBe("/brave-suggest/api/suggest?rich=false&q=");
+
+        vi.stubEnv("VITE_WEB_SUGGEST_PROXY", "/proxy/");
+        expect(resolveSuggestUrl(google)).toBe("/proxy/google-suggest/complete/search?client=chrome&q=");
+
+        vi.stubEnv("VITE_WEB_SUGGEST_PROXY", "https://suggest.example.com/");
+        expect(resolveSuggestUrl(google)).toBe("https://suggest.example.com/google-suggest/complete/search?client=chrome&q=");
+
+        for (const disabled of ["false", "0", "//evil.test", "javascript:alert(1)"]) {
+            vi.stubEnv("VITE_WEB_SUGGEST_PROXY", disabled);
+            expect(hasWebSuggestTransport()).toBe(false);
+            expect(supportsRemoteSuggestions(byId.google)).toBe(false);
+            expect(resolveSuggestUrl(google)).toBeNull();
+        }
+    });
+    it("uses direct upstream endpoints in extension builds without web proxy config", () => {
+        const originalLocation = window.location;
+        vi.spyOn(window, "location", "get").mockReturnValue({
+            ...originalLocation,
+            protocol: "moz-extension:",
+        });
+        const [google, ddg, brave] = ENGINES.filter(isSuggestEngine);
+        expect(supportsRemoteSuggestions(google)).toBe(true);
+        expect(supportsRemoteSuggestions(ddg)).toBe(true);
+        expect(supportsRemoteSuggestions(brave)).toBe(true);
+        expect(suggestionTransport(google)).toBe("fetch");
+        expect(resolveSuggestUrl(google)).toBe("https://suggestqueries.google.com/complete/search?client=chrome&q=");
+        expect(resolveSuggestUrl(ddg)).toBe("https://duckduckgo.com/ac/?type=list&q=");
+        expect(resolveSuggestUrl(brave)).toBe("https://search.brave.com/api/suggest?rich=false&q=");
     });
     it("getEngines returns default engines when no deletions exist", () => {
         const engines = getEngines();

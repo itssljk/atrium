@@ -51,6 +51,63 @@ describe("Widgets & UI Components", () => {
             });
             expect(input.value).toBe("vite js");
         });
+        it("skips remote autocomplete requests without a configured web transport while keeping search and !bang completion working", async () => {
+            vi.useFakeTimers();
+            const previousEngineId = settings.get("search-engine-id");
+            settings.set("search-engine-id", "google");
+            settings.set("settings-search-new-tab", "true");
+            const fetchSpy = vi.fn();
+            vi.stubGlobal("fetch", fetchSpy);
+            const open = vi.spyOn(window, "open").mockReturnValue(null);
+            try {
+                await act(async () => {
+                    root.render(<SearchBar />);
+                });
+                const input = container.querySelector("input")!;
+                const form = container.querySelector("form")!;
+                const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+                await act(async () => {
+                    input.focus();
+                    setValue.call(input, "weather");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+                await act(async () => vi.advanceTimersByTimeAsync(300));
+
+                expect(fetchSpy).not.toHaveBeenCalled();
+                expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+                await act(async () => {
+                    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+                });
+                expect(open).toHaveBeenCalledWith(
+                    "https://www.google.com/search?q=weather",
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+
+                await act(async () => {
+                    input.focus();
+                    setValue.call(input, "!gh");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+                expect(container.querySelector('[role="listbox"]')).not.toBeNull();
+                expect(container.textContent).toContain("GitHub");
+                expect(fetchSpy).not.toHaveBeenCalled();
+            }
+            finally {
+                await act(async () => {
+                    settings.remove("settings-search-new-tab");
+                    if (previousEngineId === null)
+                        settings.remove("search-engine-id");
+                    else
+                        settings.set("search-engine-id", previousEngineId);
+                });
+                vi.unstubAllGlobals();
+                vi.clearAllTimers();
+                vi.useRealTimers();
+            }
+        });
     });
     describe("SearchBar quick engine selector", () => {
         let previousEngineId: string | null;
@@ -360,6 +417,103 @@ describe("Widgets & UI Components", () => {
             await act(async () => clear.click());
             expect(clear.disabled).toBe(true);
             expect(document.activeElement).toBe(container.querySelector("input"));
+        });
+
+        it("does not select stale suggestions from a previous query during the next query's debounce", async () => {
+            localStorage.setItem("atrium-settings-search-new-tab", "true");
+            const open = vi.spyOn(window, "open").mockReturnValue(null);
+            const input = container.querySelector("input")!;
+            const form = container.querySelector("form")!;
+            const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            try {
+                fetchSuggestions.mockResolvedValue(["react tutorial", "react reference"]);
+                await enterQuery("react");
+                expect(container.querySelector('[role="listbox"]')).not.toBeNull();
+                expect(container.textContent).toContain("react tutorial");
+
+                await act(async () => {
+                    input.focus();
+                    setValue.call(input, "vite");
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+
+                expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+                const downEvent = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+                const enterEvent = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+                await act(async () => {
+                    input.dispatchEvent(downEvent);
+                    input.dispatchEvent(enterEvent);
+                });
+                expect(enterEvent.defaultPrevented).toBe(false);
+                expect(open).not.toHaveBeenCalled();
+
+                await act(async () => {
+                    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+                });
+                expect(open).toHaveBeenCalledOnce();
+                const openedUrl = decodeURIComponent(String(open.mock.calls[0][0])).replaceAll("+", " ");
+                expect(openedUrl).toContain("q=vite");
+                expect(openedUrl).not.toContain("react tutorial");
+            }
+            finally {
+                localStorage.removeItem("atrium-settings-search-new-tab");
+            }
+        });
+
+        it("keeps dropdown closed if Escape is pressed while a suggestion response is in flight, until new input", async () => {
+            let resolveDelayed!: (suggestions: string[]) => void;
+            let capturedSignal: AbortSignal | undefined;
+            fetchSuggestions.mockImplementation((_engine, _query, signal) => {
+                capturedSignal = signal;
+                return new Promise((resolve) => {
+                    resolveDelayed = resolve;
+                });
+            });
+
+            await enterQuery("vite");
+            expect(fetchSuggestions).toHaveBeenCalledOnce();
+            expect(capturedSignal?.aborted).toBe(false);
+
+            const input = container.querySelector("input")!;
+            await act(async () => {
+                input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            });
+            expect(capturedSignal?.aborted).toBe(true);
+            expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+            await act(async () => {
+                resolveDelayed(["vite config", "vite plugins"]);
+            });
+            expect(container.querySelector('[role="listbox"]')).toBeNull();
+            expect(container.textContent).not.toContain("vite config");
+
+            await act(async () => {
+                input.blur();
+                input.focus();
+            });
+            expect(container.querySelector('[role="listbox"]')).toBeNull();
+
+            fetchSuggestions.mockResolvedValue(["vite preview"]);
+            await enterQuery("vite p");
+            expect(container.querySelector('[role="listbox"]')).not.toBeNull();
+            expect(container.textContent).toContain("vite preview");
+        });
+
+        it("cancels a pending debounce timer when Escape is pressed before the request fires", async () => {
+            const input = container.querySelector("input")!;
+            const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            await act(async () => {
+                input.focus();
+                setValue.call(input, "vite");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+            });
+            await act(async () => vi.advanceTimersByTimeAsync(300));
+            expect(fetchSuggestions).not.toHaveBeenCalled();
+            expect(container.querySelector('[role="listbox"]')).toBeNull();
         });
     });
     describe("Greeting", () => {

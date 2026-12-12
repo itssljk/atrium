@@ -51,6 +51,16 @@ Atrium starts with a dark browser tint. With Smart Readability on, it reuses the
 
 4. Open [http://localhost:5173](http://localhost:5173) in your browser.
 
+### Static Web Deployment & Live Autocomplete
+
+Atrium has no project-owned API or proxy server. In plain static web builds (`npm run build` serving `dist/` from a files-only host such as GitHub Pages), live remote search autocomplete for Google, DuckDuckGo, and Brave Search is **disabled by default** so the browser does not issue failing requests to missing proxy paths. Normal search submission and local `!bang` completion continue to work normally.
+
+- **Browser extensions** (`chrome-extension:` / `moz-extension:`): query each provider's suggestion endpoint directly via `host_permissions`.
+- **Vite dev server** (`npm run dev`): mounts `/google-suggest`, `/ddg-ac`, and `/brave-suggest` proxy routes automatically from `vite.config.ts` (disable with `VITE_WEB_SUGGEST_PROXY=false`).
+- **Self-hosted web deployments**: if you run a reverse proxy that forwards `/google-suggest/*`, `/ddg-ac/*`, and `/brave-suggest/*` to the upstream providers (matching `vite.config.ts`), opt in at build time with:
+  - `VITE_WEB_SUGGEST_PROXY=true` for same-origin proxy routes, or
+  - `VITE_WEB_SUGGEST_PROXY=/proxy` or `VITE_WEB_SUGGEST_PROXY=https://suggest.example.com` for a custom proxy prefix or origin.
+
 ### Installing as a Browser Extension
 
 1. Build the extension-ready static bundle.

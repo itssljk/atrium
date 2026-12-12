@@ -1,5 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PrivacyPage from "./PrivacyPage";
 import TermsPage from "./TermsPage";
@@ -62,5 +64,35 @@ describe("legal pages", () => {
         const plainBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Plain English"))!;
         expect(plainBtn.getAttribute("aria-pressed")).toBe("true");
         expect(container.textContent).toContain("The short version");
+    });
+
+    it("discloses search bar/bang favicons and non-allowlist host_permissions in both policy views and notices", async () => {
+        await act(async () => root.render(<PrivacyPage />));
+
+        const assertPrivacyAccuracy = (text: string) => {
+            expect(text).not.toMatch(/can only talk to|can only contact|nothing else|avoids favicon lookups|completely quiet on the network/i);
+            expect(text).not.toContain("Shortcut Icons (Favicons)");
+            expect(text).toMatch(/not a complete.*allowlist/i);
+            expect(text).toMatch(/pasted wallpaper image URL/i);
+            expect(text).toMatch(/active search engine/i);
+            expect(text).toMatch(/!bang/i);
+            expect(text).toMatch(/quicklink icon setting only controls shortcut icons/i);
+        };
+
+        assertPrivacyAccuracy(container.textContent ?? "");
+
+        const plainBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Plain English"))!;
+        await act(async () => {
+            plainBtn.click();
+        });
+        expect(plainBtn.getAttribute("aria-pressed")).toBe("true");
+        assertPrivacyAccuracy(container.textContent ?? "");
+
+        const notices = fs.readFileSync(path.resolve(import.meta.dirname, "../../THIRD-PARTY-NOTICES.md"), "utf8").replace(/\s+/g, " ");
+        expect(notices).toMatch(/active search engine/i);
+        expect(notices).toMatch(/!bang/i);
+        expect(notices).toMatch(/quicklink icon setting only controls shortcut icons/i);
+        expect(notices).toMatch(/not an exhaustive list/i);
+        expect(notices).toMatch(/pasted wallpaper image URLs/i);
     });
 });
