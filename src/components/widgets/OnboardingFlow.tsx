@@ -542,7 +542,7 @@ export default function OnboardingFlow({ isRetake, onFinish, openerRef }: Onboar
     ][step];
 
     const stepDescription = [
-        "A calm, customizable start page with ambient themes, quicklinks, and widgets for every new tab.",
+        "A calm, customizable start page with themes, quicklinks, and widgets on every new tab.",
         "Choose how your greeting and daily quote appear when you open a tab.",
         "Three quick choices: an accent, a backdrop, and a search bar feel.",
         "Pick how you search and pin the sites you open most.",

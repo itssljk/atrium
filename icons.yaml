@@ -1,4 +1,4 @@
-product: Atrium — a calm, customizable browser start page (new tab) with search, quicklinks and ambient widgets
+product: Atrium, a calm and customizable browser start page (new tab) with search, quicklinks, and widgets
 personality: [calm, sleek, precise]
 sizes: [12, 14, 16, 18, 20]
 dir: src/components/icons

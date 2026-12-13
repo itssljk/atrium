@@ -1,6 +1,6 @@
-# Atrium — Design System
+# Atrium: Design System
 
-> **Direction in one line:** *Ambient, glassy, customizable. A calm, dimensional start page where a near-black "cosmic obsidian" canvas, calibrated frosted glass, quiet widget corners, and rich settings let you tailor every surface around search and shortcuts.*
+> **Direction in one line:** *Ambient, glassy, customizable. A calm dark start page with frosted glass surfaces, corner widgets, and rich settings around search and shortcuts.*
 
 This document defines the intended visual direction and design constraints for Atrium. It is a forward-looking guide, not a claim that every listed rule is already implemented or audited. When implementation differs, treat the relevant section as a target for future work and update the guide when the product direction changes. This document is tracked with the project so contributors can consult the same guidance.
 
@@ -10,22 +10,22 @@ This document defines the intended visual direction and design constraints for A
 
 ## 1. Design Direction
 
-**Ambient, not lush. Customizable, not cluttered.** Every decision in this system answers to three pillars:
+**Ambient and customizable, without visual clutter.** Three ideas guide the visual direction:
 
-1. **Ambient & customizable** — the page stays calm at rest while offering deep personalization: configurable accents, curated or custom wallpapers, glassy or solid search bars, multiple quicklink styles, and discrete widget corners (weather top-left, mail top-right, customize trigger bottom-right, wallpaper credit bottom-left), all managed through a searchable Preferences drawer.
-2. **Sleek** — surfaces are clean and precise: hairline glass, hairline dividers, shapes resolved to pills / panels / rounds, no borders where whitespace or tint already separates. Sharp where it must be sharp, soft where it floats.
-3. **Smooth** — motion glides on one curve (`cubic-bezier(0.16, 1, 0.3, 1)`), stays in one duration band, and touches only opacity/transform. Nothing hops, snaps, or lingers.
+1. **Ambient and customizable:** The start page stays relaxed when you open a tab, while giving you full control over accents, curated or uploaded wallpapers, glassy or solid search bars, quicklink layouts, and corner widgets (weather top-left, mail top-right, customize button bottom-right, wallpaper credit bottom-left) inside a searchable Preferences drawer.
+2. **Clean surfaces:** Hairline glass, subtle dividers, and consistent pill, panel, and rounded shapes. Avoid borders when spacing or a slight background shift already separates items.
+3. **Steady motion:** Animations use one curve (`cubic-bezier(0.16, 1, 0.3, 1)`), stay in one duration range, and animate only opacity and transform. Nothing bounces or lingers.
 
-The page should feel like a well-tuned instrument: dark surfaces with depth (not flat black), glass that exists only where it floats over content, one accent hue doing quiet work, and motion that breathes rather than bounces.
+Dark surfaces should have depth rather than flat black, glass should float only over content, one accent color does the heavy lifting, and motion stays understated.
 
-**The feeling:** a new tab opened at night — the screen settles with a slow radial glow, your greeting and shortcuts sit poised over an obsidian canvas or chosen wallpaper, widget corners stay unobtrusive until needed, and rich customization lives one click away in the drawer. *Glassy where it floats, ambient at rest, tailored to how you browse.*
+**The feeling:** Opening a new tab at night: a soft radial glow settles behind your greeting and shortcuts, corner widgets stay out of the way until you need them, and full settings are one click away in the drawer.
 
 **Explicitly not:** cyberpunk gradients, purple/cyan nebulas, glowing card borders, glass everywhere, bold color blocks, or anything that competes with the content.
 
 ### Guiding principles
 
-1. **Calm surface, rich customization.** Keep the resting start page composed around the greeting, search bar, quicklinks, and quiet widget corners, while housing deep controls—themes, wallpapers, search engines, `!bangs`, and layout geometry—inside the Preferences drawer.
-2. **Everything visible is functional.** Every decorative element (the breathing glow, the gradient greeting, the accent dot) earns its place by orienting or delighting — if it stops earning, delete it.
+1. **Calm surface, rich settings.** Keep the start page organized around the greeting, search bar, quicklinks, and corner widgets, while keeping full controls for themes, wallpapers, search engines, `!bangs`, and layout inside the Preferences drawer.
+2. **Everything visible has a job.** Decorative details (the breathing glow, the gradient greeting, the accent dot) stay only if they orient or add character. If something gets in the way, cut it.
 3. **The wallpaper rules.** Custom backgrounds are a first-class feature. UI must remain legible over arbitrary photography, via dimming, vignette, and text-shadow safeguards.
 4. **Motion has a kill switch.** Low-motion/performance mode disables all animation, blur, and ambient effects. Anything new must respect that.
 5. **Themes are structural, not skins.** Colors flow through CSS variables; components never hardcode hex values (exceptions: the `#030307` underlay, and rose for destructive states).
@@ -38,7 +38,7 @@ The page should feel like a well-tuned instrument: dark surfaces with depth (not
 
 ### Tokens
 
-All colors are CSS variables — components must use `var(--token)` / Tailwind arbitrary `bg-[var(--token)]`, never literals.
+All colors are CSS variables. Components must use `var(--token)` or Tailwind arbitrary `bg-[var(--token)]`, never literals.
 
 | Token | Cosmic Obsidian Dark Canvas | Notes |
 |---|---|---|
@@ -61,7 +61,7 @@ All colors are CSS variables — components must use `var(--token)` / Tailwind a
 | `--solid-border` | `rgba(255,255,255,.08)` | Solid surface edge |
 | underlay for imagery | `#030307` | Fixed base under wallpapers |
 
-**Surface values must never be pure black** — the dark canvas is blue-tinted obsidian (`#030307`), which keeps dark surfaces from feeling flat and dead.
+**Surface values must never be pure black.** The dark canvas is blue-tinted obsidian (`#030307`), which keeps dark surfaces from feeling flat.
 
 ### Accent presets (user-selectable, default sage)
 
@@ -93,10 +93,10 @@ Rules:
 
 ## 3. Typography
 
-**Outfit (sans) + Geist Mono (mono).** The pairing is a soft geometric UI face with a technical, squared mono for metadata — "friendly instrument panel". These two families are the whole system; adding a third family is a design decision that requires updating this document.
+**Outfit (sans) + Geist Mono (mono).** The pairing is a soft geometric UI face with a squared mono for metadata ("friendly instrument panel"). These two families are the whole system; adding a third family is a design decision that requires updating this document.
 
 - **Sans:** `Outfit` 200–600, loaded at 200/300/400/500/600. Using weight for hierarchy, not additional families.
-- **Mono:** `Geist Mono` 400/700 — number badges, shortcut hints, any technical/telemetry text.
+- **Mono:** `Geist Mono` 400/700 for number badges, shortcut hints, and any technical/telemetry text.
 
 ### Type scale
 
@@ -110,13 +110,13 @@ Rules:
 | Forms & inputs | 14px (`text-sm`) | search bar, settings inputs |
 
 Rules:
-- Micro-labels are **metadata, not body copy** — they may run small. Anything read as a sentence must be ≥14px, and paragraphs ≥16px.
+- Micro-labels are **metadata, not body copy**, so they may run small. Anything read as a sentence must be ≥14px, and paragraphs ≥16px.
 - No weight above 600 in Outfit. `font-semibold` is the ceiling; bold accents happen via the mono face or size, not weight stacking.
-- Tabular numerals (`tabular-nums`) for anything numeric — weather temps, temperatures.
+- Tabular numerals (`tabular-nums`) for anything numeric, such as weather temps and temperatures.
 
 ### The gradient greeting (signature element)
 
-The hero headline is the one sanctioned use of gradient text: `linear-gradient(135deg, var(--foreground) 30%, var(--accent) 95%)` clipped to the text. It ties the page's two hues together and must not be replicated elsewhere. Near the greeting sits a small accent dot (`w-1.5 h-1.5 rounded-full bg-[var(--accent)]`) — the "tuning light" — as the only other hero decoration.
+The hero headline is the one sanctioned use of gradient text: `linear-gradient(135deg, var(--foreground) 30%, var(--accent) 95%)` clipped to the text. It ties the page's two hues together and must not be replicated elsewhere. Near the greeting sits a small accent dot (`w-1.5 h-1.5 rounded-full bg-[var(--accent)]`), the "tuning light", as the only other hero decoration.
 
 ---
 
@@ -127,7 +127,7 @@ The hero headline is the one sanctioned use of gradient text: `linear-gradient(1
 ### Page composition (home)
 
 - Page padding: `p-6 sm:p-12`, generous and asymmetric-feeling via the fixed corners.
-- Vertical rhythm: greeting sits at `pt-[18vh]` — content floats in the upper-third, not dead center.
+- Vertical rhythm: greeting sits at `pt-[18vh]`, so content floats in the upper-third rather than dead center.
 - Column: `max-w-4xl mx-auto`, centered stack: **Greeting → Search → Quicklinks** with `gap-10` between sections.
 - Corners carry the ambient furniture:
   - Top-left: weather (whispers until interacted with)
@@ -151,50 +151,50 @@ The hero headline is the one sanctioned use of gradient text: `linear-gradient(1
 - **Panels** (`rounded-2xl`): drawers, settings card, modals, forecast popover, dropdowns.
 - **Controls** (`rounded-lg`/`rounded-xl`): inputs, segmented buttons, tab rows, buttons.
 
-A **hairline divider** (`w-[1px] h-4.5 bg-[var(--divider)]` vertical, or `border-b border-[var(--divider)]` / `h-[1px] bg-[var(--divider)]` horizontal) separates groups inside the drawer and panels — not boxed borders.
+A **hairline divider** (`w-[1px] h-4.5 bg-[var(--divider)]` vertical, or `border-b border-[var(--divider)]` / `h-[1px] bg-[var(--divider)]` horizontal) separates groups inside the drawer and panels, instead of boxed borders.
 
 ---
 
 ## 5. Surfaces & Depth
 
-**Glass is a controlled material, not a default.** This project deliberately uses glassmorphism — but calibrated, and only where a surface floats *over* other content (backgrounds, images). Everything else separates by lightness shift first.
+**Glass is a controlled material, not a default.** This project uses glassmorphism selectively, and only where a surface floats *over* other content (backgrounds, images). Everything else separates by lightness shift first.
 
 ### The glass rules
 
 1. **Glass only over content.** Search bar, control pill, settings sheet (desktop fine-pointer), dropdowns/popovers, modals. Never glass a card sitting on an empty flat background just for looks, and never stack nested `backdrop-filter` layers inside a blurred sheet.
 2. **Blur is fixed and modest:** settings sheet `18px` (single-pass on fine-pointer desktop; matte `#0a0b14` on mobile, coarse-pointer, and Low Motion), inputs `20px`, dropdowns `24px`. Never animate `backdrop-filter`.
-3. **Borders are hairlines, always:** `rgba(255,255,255,.06)` dark / `rgba(44,37,32,.12)` light — deliberately barely-there. Never a flat 1px gray.
+3. **Borders are hairlines, always:** `rgba(255,255,255,.06)` dark / `rgba(44,37,32,.12)` light, deliberately barely-there. Never a flat 1px gray.
 4. **One elevation level at a time.** Surface hierarchy: flat → tinted (`bg-[var(--foreground)]/5`) → glass. A glass panel may contain flat rows; a flat card may not contain glass.
 5. **Shadows are three-stop, tinted, soft** (`--glass-shadow`): a tight contact shadow, a mid ambient shadow, and a long low-elevation shadow. Accent-tinted glow (`--accent-glow`) is reserved for focus and hover on interactive elements, and one instance at a time.
-6. **Inset highlight** (`inset 0 1px 1px 0 rgba(255,255,255,.05)`) keeps dark glass edges readable — this is the "lit edge", not a border.
+6. **Inset highlight** (`inset 0 1px 1px 0 rgba(255,255,255,.05)`) keeps dark glass edges readable; this is the "lit edge", not a border.
 
 ### Over imagery
 
 Wallpapers get a three-layer protection stack (implemented in `BackgroundOverlay`):
-1. **Base underlay** `#030307` — keeps dark-blend integrity under all imagery.
-2. **Dim overlay** — user-controlled (default 40%) for legibility.
-3. **Ambient vignette** — radial transparent→`rgba(3,3,7,.3)`→`rgba(3,3,7,.65)` with 30% transparent core; protects corner furniture.
+1. **Base underlay** `#030307` keeps dark-blend integrity under all imagery.
+2. **Dim overlay** is user-controlled (default 40%) for legibility.
+3. **Ambient vignette**: radial transparent→`rgba(3,3,7,.3)`→`rgba(3,3,7,.65)` with 30% transparent core; protects corner furniture.
 
-When a custom background is active (`data-bg-custom="true"`): greeting/text/weather get `font-weight: 500` + a soft `text-shadow` for guaranteed separation. This system is law — never put text over an image without it.
+When a custom background is active (`data-bg-custom="true"`): greeting/text/weather get `font-weight: 500` + a soft `text-shadow` for guaranteed separation. This system is mandatory: never put text over an image without it.
 
 ---
 
 ## 6. Components
 
 ### 6.1 Customize affordance (bottom-right)
-A whisper-state customization trigger in the bottom-right corner. **Idle:** a lone pencil glyph (`text-[var(--foreground)]/45`, no background, no border) that reads as part of the canvas, inside a `px-2.5 py-2.5` (34px) hit area. **Hover / focus:** all feedback lives in the glyph — the pencil brightens to the accent, grows (`scale-125`), and tilts 12° within a larger whisper-tint circle (`hover:bg-[var(--foreground)]/4` at the same 34px padding). The control never changes shape and never reveals a label; `focus-visible` gets the accent ring. No native `title` tooltip — the accessible name comes from `aria-label` only. **Touch:** `pointer-coarse` keeps a faint tinted pill (`bg-[var(--foreground)]/4`, hairline border, blur, pencil at `/55`) at all times so the trigger still reads as tappable. Clicking opens the Preferences Drawer. The accent palette selector lives at the top of the drawer overview alongside auto-extraction and custom color toggles.
+A low-profile customization trigger in the bottom-right corner. **Idle:** a lone pencil glyph (`text-[var(--foreground)]/45`, no background, no border) that reads as part of the canvas, inside a `px-2.5 py-2.5` (34px) hit area. **Hover / focus:** all feedback lives in the glyph: the pencil brightens to the accent, grows (`scale-125`), and tilts 12° within a larger tint circle (`hover:bg-[var(--foreground)]/4` at the same 34px padding). The control never changes shape and never reveals a label; `focus-visible` gets the accent ring. No native `title` tooltip; the accessible name comes from `aria-label` only. **Touch:** `pointer-coarse` keeps a faint tinted pill (`bg-[var(--foreground)]/4`, hairline border, blur, pencil at `/55`) at all times so the trigger still reads as tappable. Clicking opens the Preferences Drawer. The accent palette selector lives at the top of the drawer overview alongside auto-extraction and custom color toggles.
 
 ### 6.2 Settings drawer
 Adaptive obsidian sheet (`.settings-sheet`): flush right-side sheet (`sm:w-[400px]`, hairline left border, translate-x slide with expo curve) on desktop so the live start-page preview remains visible, and a bottom-anchored sheet (`h-[92dvh]`, rounded top corners, swipe-down-to-dismiss grab handle) on `max-sm:` phones. **Adaptive surface:** matte `#0a0b14` (`--sheet-bg-solid`, zero `backdrop-filter`) on mobile, coarse-pointer devices, and Low Motion mode (`data-perf="true"`), stepping up to single-pass translucent frosted obsidian (`rgba(10,11,20,0.86)` + `blur(18px)`) on capable fine-pointer desktop displays. Scrim transitions opacity only (no animated blur).
 
 Sections are **flush edge-to-edge rows separated by hairlines** (`divide-y divide-[var(--divider)] border-y border-[var(--divider)]`) via shared primitives (`SettingsSection`, `SettingsRow`, `SettingsNavRow`, `SettingsSwitch`, `SettingsSegmented`, `SettingsSlider`), replacing nested card-in-card chrome. Each row: 13px medium label + 12px muted description + right-aligned control, minimum 52px row height. All six category sub-panes (`Appearance`, `Wallpaper`, `Search`, `Shortcuts`, `General & Widgets`, `Data & About`) are code-split via `React.lazy` and prefetched on pointer hover/focus.
 
-**Smart settings search** (`SettingsSearch`) sits pinned at the top of the main overview: a flush input (`h-11 sm:h-9`, 16px on mobile to prevent iOS auto-zoom, accent focus) with a 2-char threshold and memoized catalog indexing (skipped while idle). Typing replaces the overview with ranked hairline rows — matched label-first with whole-word/prefix/substring tiers and typo-tolerant subsequence on labels only. Picking a result slides to the target pane and deep-reveals the setting row (accent `setting-flash` outline, expo scroll, observing lazy mount if needed) or flashes the matching block on the overview; ↑/↓/Enter drive the list, Esc clears the query before closing. Low Motion mode kills the flash via the global perf switch.
+**Smart settings search** (`SettingsSearch`) sits pinned at the top of the main overview: a flush input (`h-11 sm:h-9`, 16px on mobile to prevent iOS auto-zoom, accent focus) with a 2-char threshold and memoized catalog indexing (skipped while idle). Typing replaces the overview with ranked hairline rows, matched label-first with whole-word/prefix/substring tiers and typo-tolerant subsequence on labels only. Picking a result slides to the target pane and deep-reveals the setting row (accent `setting-flash` outline, expo scroll, observing lazy mount if needed) or flashes the matching block on the overview; ↑/↓/Enter drive the list, Esc clears the query before closing. Low Motion mode kills the flash via the global perf switch.
 
 ### 6.3 Search bar & engine picker
-The signature interaction. The search field supports user-selectable materials: **Glassy** (`glass-input`, translucent frosted glass with 20px blur and a search-local dark backing) or **Solid** (`solid-input`, fully opaque `#0e0f1a` card with soft elevation and zero background bleed-through for maximum legibility over photography). Both styles support custom corner shapes (pill, rounded, sharp) and **Color Customization**: **Default** (theme neutral obsidian/paper), **Theme Accent** (dynamically adapts to active accent hue), **Curated Presets** (Sage, Violet, Amber, Rose, Cyan), or **Custom Hex Color** (tinted with smooth sRGB color-mix; do not claim APCA contrast is guaranteed unless it has been measured for the rendered color and background). Search focus pairs a light outline with a dark outer edge so one edge contrasts with either wallpaper tone. The input retains an accent hairline and optional accent glow. Suggestions use foreground text and mark the active row with a light leading edge and an accent tint. The matching glass or solid dropdown supports keyboard input (↑/↓/Enter/Esc) and a 250ms debounce. Remote live suggestions require either extension context (`host_permissions`) or an explicitly configured web proxy transport (`VITE_WEB_SUGGEST_PROXY`); plain static web deployments skip remote suggestion requests without showing an empty dropdown while preserving normal search submission and local `!bang` completion.
+The primary interaction. The search field supports user-selectable materials: **Glassy** (`glass-input`, translucent frosted glass with 20px blur and a search-local dark backing) or **Solid** (`solid-input`, fully opaque `#0e0f1a` card with soft elevation and zero background bleed-through for maximum legibility over photography). Both styles support custom corner shapes (pill, rounded, sharp) and **Color Customization**: **Default** (theme neutral obsidian/paper), **Theme Accent** (dynamically adapts to active accent hue), **Curated Presets** (Sage, Violet, Amber, Rose, Cyan), or **Custom Hex Color** (tinted with smooth sRGB color-mix; do not claim APCA contrast is guaranteed unless it has been measured for the rendered color and background). Search focus pairs a light outline with a dark outer edge so one edge contrasts with either wallpaper tone. The input retains an accent hairline and optional accent glow. Suggestions use foreground text and mark the active row with a light leading edge and an accent tint. The matching glass or solid dropdown supports keyboard input (↑/↓/Enter/Esc) and a 250ms debounce. Remote live suggestions require either extension context (`host_permissions`) or an explicitly configured web proxy transport (`VITE_WEB_SUGGEST_PROXY`); plain static web deployments skip remote suggestion requests without showing an empty dropdown while preserving normal search submission and local `!bang` completion.
 
-Engine switching: clicking the search engine icon button opens a compact, anchored **quick engine selector popover** (`role="listbox"`) that inherits the search bar's active material (`glass-dropdown` / `solid-dropdown`), tint, and corner radius — or drops to a bottom-anchored sheet on `max-sm:` mobile — instead of sliding out the Preferences drawer. Picking an engine updates the provider immediately and returns focus to the search input; keyboard navigation supports ↑/↓/Home/End/Enter/Esc, and a single hairline `"Manage engines…"` action at the bottom opens the Search preferences pane (`openSettingsDrawer("search")`). Inside Search preferences (`SearchPane`), providers and custom engines live in one unified flush hairline list showing each engine's privacy posture alongside inline edit, reorder, and delete controls.
+Engine switching: clicking the search engine icon button opens a compact, anchored **quick engine selector popover** (`role="listbox"`) that inherits the search bar's active material (`glass-dropdown` / `solid-dropdown`), tint, and corner radius (or drops to a bottom-anchored sheet on `max-sm:` mobile) instead of sliding out the Preferences drawer. Picking an engine updates the provider immediately and returns focus to the search input; keyboard navigation supports ↑/↓/Home/End/Enter/Esc, and a single hairline `"Manage engines…"` action at the bottom opens the Search preferences pane (`openSettingsDrawer("search")`). Inside Search preferences (`SearchPane`), providers and custom engines live in one unified flush hairline list showing each engine's privacy posture alongside inline edit, reorder, and delete controls.
 
 ### 6.4 Quicklinks
 Unified, tactile shortcut archetypes designed for daily productivity and clean aesthetics:
@@ -204,7 +204,7 @@ Unified, tactile shortcut archetypes designed for daily productivity and clean a
 All styles support user-configurable corner geometry (**Pill**, **Rounded**, **Sharp**) and toggleable **Tactile Keycaps**. Favicon fallbacks: emoji, badge (accent-tinted letter), initial. Max 12 tiles, drag-to-reorder, keys 1–9 activate numbered links.
 
 ### 6.5 Weather
-A quiet text pill (13px, `font-light`, `text-[var(--foreground)]/50`, thin 1.5px-stroke icons) — it *whispers* until interacted with. Hovering reveals the glass forecast popover (hourly strip + 12-hour rain timeline + 7-day range list + optional AQI micro-label) with `animate-suggest-in`. The popover carries an accent-tinted ambient layer — slow cloud drift always, 1px rain streaks layered only when precipitation is significant (peak ≥ 30%) — transform-only loops that the Low Motion switch removes entirely. No weather = a subdued "Show Weather" ghost affordance; a failed load keeps the whisper language with a quiet error + retry line. Never an empty dead corner.
+A quiet text pill (13px, `font-light`, `text-[var(--foreground)]/50`, thin 1.5px-stroke icons) until interacted with. Hovering reveals the glass forecast popover (hourly strip + 12-hour rain timeline + 7-day range list + optional AQI micro-label) with `animate-suggest-in`. The popover carries an accent-tinted ambient layer (slow cloud drift always, 1px rain streaks layered only when precipitation is significant, peak ≥ 30%), using transform-only loops that the Low Motion switch removes entirely. No weather = a subdued "Show Weather" ghost affordance; a failed load keeps the same quiet styling with a subtle error + retry line. Never an empty dead corner.
 
 ### 6.6 Modals
 Adaptive obsidian modal (`.settings-modal-surface` via `SettingsModal`): bottom-anchored sheet on mobile (`max-sm:`) and centered panel (`animate-scale-up` pop, `scaleUp` 0.95→1) on desktop, paired with a pure opacity-only `bg-black/65` scrim (never animating `backdrop-filter`). Title 15px, form fields follow the input anatomy (`h-11 sm:h-9`, 16px on mobile / 13px on desktop, `rounded-lg`, accent focus). Destructive actions are rose-text buttons on rose-tinted chips; primary actions are accent-filled with a hover glow.
@@ -217,8 +217,8 @@ Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`),
 ## 7. Motion
 
 ### Curves
-- **Primary curve (expo-out):** `cubic-bezier(0.16, 1, 0.3, 1)` — everything: drawers, glows, fades, theme transitions.
-- **Overshoot (spring-ish):** `cubic-bezier(0.34, 1.56, 0.64, 1)` — reserved for *pop* moments: orb engine ring, scale-ups, icon micro-interactions. Use sparingly; overshoot everywhere reads as toy-like.
+- **Primary curve (expo-out):** `cubic-bezier(0.16, 1, 0.3, 1)` for everything: drawers, glows, fades, theme transitions.
+- **Overshoot (spring-ish):** `cubic-bezier(0.34, 1.56, 0.64, 1)`, reserved for *pop* moments: orb engine ring, scale-ups, icon micro-interactions. Use sparingly; overshoot everywhere reads as toy-like.
 - **Linear/fast:** `0.25s ease-out` for suggestion reveals; `0.3s ease-in` for dismissals.
 
 ### Durations (300–600ms band)
@@ -233,14 +233,14 @@ Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`),
 1. **Entrances are staggered, not simultaneous:** home `animate-fade-in-up` 600ms, drawer rows ~50ms delays, controls in panel.
 2. **Ambient motion:** the breathing glow is controlled by `data-glow="true"`. Other short loops should communicate a functional loading or progress state, not decorate the page.
 3. **`data-perf="true"` (Low Motion) kills everything:** `animation/transition-duration: 0`, iteration 1, no backdrop-filter, no delays. New animations must be covered by this switch.
-4. Motion is opacity/transform-only where possible (`will-change: transform, opacity`) — never layout properties.
+4. Motion is opacity/transform-only where possible (`will-change: transform, opacity`), never layout properties.
 
 ---
 
 ## 8. Accessibility & Contrast
 
 - **Contrast target (APCA):** body text `Lc ≥ 75`; large/bold `Lc ≥ 45`; non-text UI (icons, borders, controls) `Lc ≥ 30`. Verify each new surface pair against these, especially glass-on-wallpaper, where the dim + vignette layers carry the burden (they're part of the contrast budget, not decoration).
-- **Default text alphas are dimmed on purpose** (`/40`, `/50`, `/60`) *on the fixed canvas* — acceptable at large sizes and for metadata, but never for sentence-copy; interactive labels must brighten to ≥80% on hover/active.
+- **Default text alphas are dimmed on purpose** (`/40`, `/50`, `/60`) *on the fixed canvas*. Acceptable at large sizes and for metadata, but never for sentence-copy; interactive labels must brighten to ≥80% on hover/active.
 - **Over imagery:** the `data-bg-custom` weight + shadow boost is mandatory (see §5).
 - **Keyboard:** every surface interactive element keeps a visible focus treatment; Esc closes drawers/modals/pickers; `/` and `Ctrl/⌘K` focus search; ↑/↓/Enter drive suggestions; 1–9 open quicklinks. New controls must slot into this model.
 - **Focus ring:** accent hairline + 1px ring by default (`--glass-border-focus`). The search surface uses a two-tone indicator over wallpapers (see §6.3). Never remove outline without replacing it.
@@ -253,7 +253,7 @@ Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`),
 - **Theming = attributes on `<html>`:** `data-theme` (dark), `data-accent` (preset id: sage/violet/amber/rose/cyan/custom/auto), `data-glow`, `data-perf`, `data-bg-custom`. Every new themeable dimension follows this pattern and resolves through CSS variables in `src/globals.css`.
 - **New colors go into the token layer first** (`:root` / `[data-*]` blocks), then get consumed via `var(--token)`. No inline hex in components (underlay `#030307` and rose destructive are the standing exceptions).
 - **Tailwind v4** via `@theme inline`; the two font families are self-hosted locally in `public/fonts/` and declared via `@font-face` in `src/globals.css` with preload in `index.html`. This keeps font loading local; other features may make network requests as described in the Privacy Policy.
-- **Every setting persists** through `src/utils/settings` with the `settings-*` key convention, and components react via the subscribe pattern — UI state and stored state must never drift.
+- **Every setting persists** through `src/utils/settings` with the `settings-*` key convention, and components react via the subscribe pattern so UI state and stored state never drift.
 - **Icons:** Lucide, stroke 1.5 for ambient text icons (weather), 2–2.5 for control icons. Don't mix stroke weights inside one cluster.
 
 ---
@@ -265,7 +265,7 @@ Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`),
 - ❌ Do not introduce a new display/body font family or choose Inter, Roboto, or Poppins as a brand face without updating this guide. Existing system fallback stacks may include browser-default sans-serif fonts.
 - ❌ No glass added to flat contexts, no borders around cards that already separate by whitespace or tint.
 - ❌ No glow stacking: one accent glow per view/state maximum.
-- ❌ No oversized headline blocks, no pill-badge+CTAs marketing heroes — this is a tool page, not a landing page.
+- ❌ No oversized headline blocks, no pill-badge+CTAs marketing heroes; this is a tool page, not a landing page.
 - ❌ Keep motion within the curve/duration band. Prefer finite animations; ambient loops should be deliberate, unobtrusive, and documented (the current code may contain legacy loading loops that still need review).
 - ❌ No components rendered with hardcoded colors, radii, or shadows when a token exists.
 
@@ -275,7 +275,7 @@ Settings are presented in the adaptive Preferences Drawer (`PreferencesDrawer`),
 
 **The start page is a phone surface too.** The calm obsidian canvas must survive a 375px viewport and a thumb, not just a mouse. Rules for anything new:
 
-- **Safe areas are tokens.** `--safe-area-top/right/bottom/left` (from `env(safe-area-inset-*)`) wrap every fixed corner surface — weather, mail, customize trigger, credits pill — via `max()` so notchless devices keep the original padding. `viewport-fit=cover` in every HTML head makes them real.
+- **Safe areas are tokens.** `--safe-area-top/right/bottom/left` (from `env(safe-area-inset-*)`) wrap every fixed corner surface (weather, mail, customize trigger, credits pill) via `max()` so notchless devices keep the original padding. `viewport-fit=cover` in every HTML head makes them real.
 - **Dynamic viewport units.** Sheets and page containers use `h-dvh` / `min-h-dvh`, never `h-screen`, so mobile browser chrome can't clip or jump the layout.
 - **Pointer-coarse mode is a product mode, not an afterthought.** Hover-only affordances (edit pencils, tooltips, hover glows) must have an always-visible or tap-reachable equivalent on touch; the globals.css `@media (pointer: coarse)` block kills sticky hover transforms and tap-flash globally.
 - **Touch target goal: 44px minimum.** New suggestion rows, drawer rows, and icon-only controls should target ~44px on `max-sm:` breakpoints; audit existing controls against this goal.

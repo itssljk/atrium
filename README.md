@@ -1,6 +1,6 @@
 # Atrium
 
-A deeply customizable, ambient browser start page and new tab replacement built to feel personal—combining cosmic obsidian theming, custom accents, dynamic greetings and quotes, weather and mail corner widgets, curated or uploaded wallpapers, fast search, and optional settings sync in supported extension builds.
+A customizable, ambient browser start page and new tab replacement you can set up to feel personal. Includes dark themes, custom accents, weather and mail widgets, greetings and quotes, curated or uploaded wallpapers, fast search, and optional settings sync in supported extension builds.
 
 ## Project Status
 
@@ -16,7 +16,7 @@ Atrium is feature-complete. Future work is limited to bug fixes and security upd
 - **Optional settings sync** across devices for selected preferences via browser sync storage (Firefox Sync in Firefox extension builds).
 - **Quick-action mail button** with one-click access to Gmail, Outlook, ProtonMail, iCloud, Yahoo, Fastmail, or custom webmail in multiple styles (pill, icon, or glass).
 - **Pre-rendered startup skeleton** to show the page structure before the app finishes loading.
-- **Locally stored settings and self-hosted fonts** (`Outfit` and `Geist Mono`); no project analytics or tracking code. Optional features make requests to third-party services—see the [Privacy Policy source](./src/pages/PrivacyPage.tsx) and [Third-Party Notices](./THIRD-PARTY-NOTICES.md).
+- **Locally stored settings and self-hosted fonts** (`Outfit` and `Geist Mono`); no project analytics or tracking code. Optional features make requests to third-party services (see the [Privacy Policy source](./src/pages/PrivacyPage.tsx) and [Third-Party Notices](./THIRD-PARTY-NOTICES.md)).
 - **Optimized custom backgrounds** with automatic client-side downscaling and WebP compression for instantaneous loading, plus curated ASCII & halftone artwork by Alim Joldaspayev, Bing Daily Wallpaper, uploads, and pasted URLs. Includes auto-cycle, opacity, blur, and dimming controls.
 - **Search autofocus & bangs** for instant typing on new tabs (`Ctrl+T`), search engine switching, and custom `!bangs`.
 
@@ -88,16 +88,16 @@ The build produces static files with no inline scripts and Manifest V3 assets fo
 
 Thank you to everyone who helps build and improve Atrium:
 
-- **LJK** ([@itssljk](https://github.com/itssljk)) — Creator & Maintainer
-- **Uroš** ([@itssuross](https://github.com/itssuross)) — Core Contributor
+- **LJK** ([@itssljk](https://github.com/itssljk)): Creator & Maintainer
+- **Uroš** ([@itssuross](https://github.com/itssuross)): Core Contributor
 
 See [CONTRIBUTORS.md](./CONTRIBUTORS.md) and [GitHub Contributors](https://github.com/itssljk/atrium/graphs/contributors) for the full list.
 
 ## Community Standards
 
-- **Contributing**: Bug reports, feature ideas, and PRs are all welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for the workflow and code guidelines.
+- **Contributing**: Bug reports and bug-fix PRs are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) for the workflow and code guidelines.
 - **Code of Conduct**: Be kind and constructive. Everyone participating in this project (issues, PRs, Discord) agrees to our [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
-- **Security**: Found a vulnerability? Please don't open a public issue — report it privately via [SECURITY.md](./SECURITY.md).
+- **Security**: Found a vulnerability? Please don't open a public issue; report it privately via [SECURITY.md](./SECURITY.md).
 
 ## Legal, License & Trademarks
 
