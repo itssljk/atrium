@@ -1,6 +1,10 @@
 # Atrium
 
-A minimalist, dark-themed start page and new tab replacement for your browser, with ambient lighting, customizable accents, and optional settings sync in supported extension builds.
+A deeply customizable, ambient browser start page and new tab replacement built to feel personal—combining cosmic obsidian theming, custom accents, dynamic greetings and quotes, weather and mail corner widgets, curated or uploaded wallpapers, fast search, and optional settings sync in supported extension builds.
+
+## Project Status
+
+Atrium is feature-complete. Future work is limited to bug fixes and security updates only; new feature ideas belong in the successor project.
 
 ## Features
 

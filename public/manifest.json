@@ -13,7 +13,7 @@
     }
   },
   "version": "1.5.6",
-  "description": "A clean, minimal, and ambient-themed browser start page with dynamic greetings, quick search, and custom controls.",
+  "description": "A customizable, ambient browser start page with dynamic greetings, quick search, widgets, and custom controls.",
   "chrome_url_overrides": {
     "newtab": "index.html"
   },

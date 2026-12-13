@@ -1,6 +1,6 @@
 # Atrium — Design System
 
-> **Direction in one line:** *Sleek, smooth, minimal. A quiet, dimensional start page where a near-black "cosmic obsidian" canvas, hairline glass, and one breathing accent deliver calm focus with zero excess — the goal isn't a pretty page, it's the fewest possible elements moving perfectly.*
+> **Direction in one line:** *Ambient, glassy, customizable. A calm, dimensional start page where a near-black "cosmic obsidian" canvas, calibrated frosted glass, quiet widget corners, and rich settings let you tailor every surface around search and shortcuts.*
 
 This document defines the intended visual direction and design constraints for Atrium. It is a forward-looking guide, not a claim that every listed rule is already implemented or audited. When implementation differs, treat the relevant section as a target for future work and update the guide when the product direction changes. This document is tracked with the project so contributors can consult the same guidance.
 
@@ -10,21 +10,21 @@ This document defines the intended visual direction and design constraints for A
 
 ## 1. Design Direction
 
-**Ambient, not lush. Dimensional, not decorated.** Every decision in this system answers to three pillars:
+**Ambient, not lush. Customizable, not cluttered.** Every decision in this system answers to three pillars:
 
-1. **Minimal — the goal.** Cut until the page breaks, then cut once more. There is exactly one focal element (the greeting), one accent, one glow, one font pairing, one hero motion. A feature earns its pixels or it's removed. When designing something new, first ask what this page can *stop doing*.
+1. **Ambient & customizable** — the page stays calm at rest while offering deep personalization: configurable accents, curated or custom wallpapers, glassy or solid search bars, multiple quicklink styles, and discrete widget corners (weather top-left, mail top-right, customize trigger bottom-right, wallpaper credit bottom-left), all managed through a searchable Preferences drawer.
 2. **Sleek** — surfaces are clean and precise: hairline glass, hairline dividers, shapes resolved to pills / panels / rounds, no borders where whitespace or tint already separates. Sharp where it must be sharp, soft where it floats.
 3. **Smooth** — motion glides on one curve (`cubic-bezier(0.16, 1, 0.3, 1)`), stays in one duration band, and touches only opacity/transform. Nothing hops, snaps, or lingers.
 
 The page should feel like a well-tuned instrument: dark surfaces with depth (not flat black), glass that exists only where it floats over content, one accent hue doing quiet work, and motion that breathes rather than bounces.
 
-**The feeling:** a new tab opened at night — the screen darkens with a slow radial glow, your greeting fades up, and everything else stays out of the way. You are always one glance away from searching. *Sleek is how it looks, smooth is how it moves, minimal is why it feels good.*
+**The feeling:** a new tab opened at night — the screen settles with a slow radial glow, your greeting and shortcuts sit poised over an obsidian canvas or chosen wallpaper, widget corners stay unobtrusive until needed, and rich customization lives one click away in the drawer. *Glassy where it floats, ambient at rest, tailored to how you browse.*
 
 **Explicitly not:** cyberpunk gradients, purple/cyan nebulas, glowing card borders, glass everywhere, bold color blocks, or anything that competes with the content.
 
 ### Guiding principles
 
-1. **Minimal is the brand.** When in doubt, remove. If it doesn't serve search, navigation, or calm focus, it doesn't ship. One glow, one accent, one focal element.
+1. **Calm surface, rich customization.** Keep the resting start page composed around the greeting, search bar, quicklinks, and quiet widget corners, while housing deep controls—themes, wallpapers, search engines, `!bangs`, and layout geometry—inside the Preferences drawer.
 2. **Everything visible is functional.** Every decorative element (the breathing glow, the gradient greeting, the accent dot) earns its place by orienting or delighting — if it stops earning, delete it.
 3. **The wallpaper rules.** Custom backgrounds are a first-class feature. UI must remain legible over arbitrary photography, via dimming, vignette, and text-shadow safeguards.
 4. **Motion has a kill switch.** Low-motion/performance mode disables all animation, blur, and ambient effects. Anything new must respect that.
